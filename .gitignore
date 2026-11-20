@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+coverage/
+.DS_Store
+*.log
+devTools/*.log
+*.pptx
+*.docx
+.turbo/
+test-results/
+playwright-report/
+__pycache__/
+.venv/
+.pytest_cache/

@@ -1,0 +1,50 @@
+PORT=3978
+NODE_ENV=development
+TEAMS_SKIP_AUTH=true
+
+# Use "mock" for the local demo or "real" for Jira + Workday.
+DATA_SOURCE=mock
+# Mock scenarios: "baseline" preserves the recorded demo; "enriched" adds richer portfolio and staffing data.
+MOCK_SCENARIO=baseline
+DATA_CACHE_TTL_SECONDS=300
+PLANNING_TEAM_ID=phoenix
+PLANNING_TEAM_NAME=Team Phoenix
+PLANNING_EPIC_ID=PDS-120851
+# Required for an unambiguous real-data delivery assessment. Configure both dates together.
+PLANNING_WINDOW_START_DATE=2026-11-20
+PLANNING_WINDOW_END_DATE=2026-12-17
+PLANNING_HOURS_PER_WORKDAY=8
+PLANNING_WORKDAYS_PER_WEEK=5
+# AGGREGATE supports only the window-end target; DAILY or WEEKLY enables earlier date assessment.
+PLANNING_CAPACITY_GRANULARITY=AGGREGATE
+
+# Jira Cloud. JIRA_EMAIL enables API-token Basic auth; omit it for Bearer auth.
+JIRA_BASE_URL=https://blueyonder.atlassian.net/
+JIRA_EMAIL=
+JIRA_API_TOKEN=
+# Optional. Defaults to the primary epic and its direct children.
+JIRA_JQL=
+JIRA_REQUIRED_SKILLS_FIELD=customfield_10050
+JIRA_TARGET_DATE_FIELD=
+JIRA_SPRINT_FIELD=
+JIRA_CARRY_OVER_FIELD=
+JIRA_CURRENT_SPRINT_NAME=
+
+# Workday OAuth 2.0 and a JSON custom report using the aliases documented in README.md.
+WORKDAY_TOKEN_URL=https://workday.example.com/ccx/oauth2/your-tenant/token
+WORKDAY_REPORT_URL=https://workday.example.com/ccx/service/customreport2/your-tenant/report-owner/capacity_planner?format=json
+WORKDAY_CLIENT_ID=
+WORKDAY_CLIENT_SECRET=
+WORKDAY_DEFAULT_CAPACITY_HOURS=160
+
+# Optional Aha! feature enrichment.
+AHA_ENABLED=false
+AHA_BASE_URL=https://your-company.aha.io
+AHA_API_TOKEN=
+AHA_JIRA_INTEGRATION_FIELD=Jira Key
+AHA_PRIORITY_CUSTOM_FIELD=strategic_priority
+AHA_FEATURE_QUERY=
+
+# Optional external wording review is intentionally not enabled in this MVP.
+# Deterministic validation and the protected-fact grounding gate always run.
+LLM_ENABLED=false
