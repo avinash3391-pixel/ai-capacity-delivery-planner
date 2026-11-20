@@ -1,0 +1,46 @@
+.planner-shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.planner-shell > nav {
+  padding: 16px;
+  border-right: 1px solid #e1dfdd;
+}
+
+.planner-shell > nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.planner-shell > main {
+  min-width: 0;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+
+/* Teams side panels and phones: navigation on top, content full width. */
+@media (max-width: 720px) {
+  .planner-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planner-shell > nav {
+    border-right: none;
+    border-bottom: 1px solid #e1dfdd;
+  }
+
+  .planner-shell > nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+
+  .planner-shell > main {
+    padding: 16px;
+  }
+}

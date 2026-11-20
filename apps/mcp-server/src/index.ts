@@ -2,11 +2,10 @@ import '@planner/platform/load-env';
 import { createServer } from 'node:http';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createPlanningDatasetProvider } from '@planner/connectors';
+import { createPlanningDatasetProvider, defaultEpicId } from '@planner/connectors';
 import {
   AuthError,
   createPlanningTools,
-  defaultEpicId,
   developmentAuthenticator,
   entraAuthenticator,
   LOCAL_PRINCIPAL

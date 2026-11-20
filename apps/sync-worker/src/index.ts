@@ -1,8 +1,7 @@
 import '@planner/platform/load-env';
-import { createPlanningDatasetProvider } from '@planner/connectors';
+import { createPlanningDatasetProvider, defaultEpicId } from '@planner/connectors';
 import { createDataPlatform, dispatchOutbox, exportAuditDay, workerSubscriptions } from '@planner/data';
 import { createKnowledgeRuntime } from '@planner/knowledge';
-import { DEFAULT_EPIC_ID } from '@planner/planning';
 import { loadConfig, log } from '@planner/platform';
 import { createWebhookServer } from './webhooks.js';
 import { createSyncWorker } from './worker.js';
@@ -16,7 +15,7 @@ const worker = createSyncWorker({
   platform,
   live,
   teamId,
-  epicId: config.planning.epicId ?? DEFAULT_EPIC_ID,
+  epicId: defaultEpicId(config),
   source: config.data.source === 'real' ? 'JIRA+WORKDAY' : 'MOCK',
   proactive: config.flags.proactiveAlerts,
   ingestKnowledge: knowledge ? () => knowledge.ingest() : undefined

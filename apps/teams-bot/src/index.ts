@@ -1,9 +1,8 @@
 import '@planner/platform/load-env';
-import { App, HttpPlugin } from '@microsoft/teams.apps';
-import { createPlanningDatasetProvider } from '@planner/connectors';
+import { App, ExpressAdapter } from '@microsoft/teams.apps';
+import { createPlanningDatasetProvider, defaultEpicId } from '@planner/connectors';
 import { createDataPlatform, type AlertDelivery, type WeeklyDigest } from '@planner/data';
 import { CapacityPlannerAgent, createCheckpointer, type Role } from '@planner/intelligence';
-import { DEFAULT_EPIC_ID } from '@planner/planning';
 import { loadConfig, log } from '@planner/platform';
 import { alertCard, answerCard, approvalCard, asAttachment, digestCard } from './cards.js';
 import { principalForTeamsUser } from './identity.js';
@@ -18,9 +17,9 @@ const identity = {
   assignments: config.teams.roleAssignments as Record<string, Role[]>
 };
 
-const http = new HttpPlugin(undefined, { dangerouslyAllowUnauthenticatedRequests: skipAuth });
-const app = new App({ dangerouslyAllowUnauthenticatedRequests: skipAuth, plugins: [http] });
-const planner = new CapacityPlannerAgent(createPlanningDatasetProvider(), config.planning.epicId ?? DEFAULT_EPIC_ID, {
+const http = new ExpressAdapter();
+const app = new App({ dangerouslyAllowUnauthenticatedRequests: skipAuth, httpServerAdapter: http });
+const planner = new CapacityPlannerAgent(createPlanningDatasetProvider(), defaultEpicId(config), {
   checkpointer: await createCheckpointer(config),
   audit: platform.audit,
   rateLimiter: platform.rateLimiter

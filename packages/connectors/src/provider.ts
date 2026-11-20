@@ -1,11 +1,16 @@
 import type { Employee, PlanningDataset } from '@planner/domain';
 import { mockPlanningDatasets, type MockScenarioName } from '@planner/fixtures';
-import { withHistorySkillEvidence } from '@planner/planning';
-import { loadConfig } from '@planner/platform';
+import { DEFAULT_EPIC_ID, withHistorySkillEvidence } from '@planner/planning';
+import { loadConfig, type AppConfig } from '@planner/platform';
 import { AhaProvider, GraphMeetingLoadProvider, JiraProvider, WorkdayProvider } from './real-connectors.js';
 
 export interface PlanningDatasetProvider {
   getDataset(): Promise<PlanningDataset>;
+}
+
+/** The epic every channel plans: PLANNING_EPIC_ID with real data; mock data always uses its demo epic. */
+export function defaultEpicId(config: AppConfig = loadConfig()): string {
+  return config.data.source === 'real' ? (config.planning.epicId ?? DEFAULT_EPIC_ID) : DEFAULT_EPIC_ID;
 }
 
 export class MockPlanningDatasetProvider implements PlanningDatasetProvider {

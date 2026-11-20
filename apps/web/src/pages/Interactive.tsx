@@ -19,6 +19,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { TEAM_ID } from '../api';
 import { useApi } from '../hooks';
+import { Markdown } from '../markdown';
 import { formatDate, type AssistantReply, type ScenarioComparison } from '../types';
 
 type Kind = 'DEFER_WORK' | 'ADD_LEAVE' | 'SHIFT_DEPENDENCY';
@@ -163,9 +164,14 @@ export function AssistantPage() {
         {log.map((entry, index) => (
           <div
             key={index}
-            style={{ whiteSpace: 'pre-wrap', background: entry.role === 'you' ? '#f3f2f1' : 'transparent', padding: 8 }}
+            style={{
+              background: entry.role === 'you' ? '#f3f2f1' : 'transparent',
+              padding: 8,
+              whiteSpace: entry.role === 'you' ? 'pre-wrap' : undefined
+            }}
           >
-            <strong>{entry.role === 'you' ? 'You' : 'Planner'}:</strong> {entry.text}
+            <strong>{entry.role === 'you' ? 'You' : 'Planner'}:</strong>{' '}
+            {entry.role === 'you' ? entry.text : <Markdown text={entry.text} />}
           </div>
         ))}
       </div>

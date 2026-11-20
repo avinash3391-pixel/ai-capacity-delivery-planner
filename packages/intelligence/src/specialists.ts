@@ -148,6 +148,7 @@ async function skills(run: Run, message: string) {
     best
       ? `Best match: **${best.employeeName}**. Validate availability before assigning this person.`
       : `No one is recorded at intermediate level or above for ${skill}; treat these as pairing or training options.`,
+    '',
     note(dataset)
   ].join('\n');
 }

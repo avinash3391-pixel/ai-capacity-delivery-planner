@@ -1,7 +1,7 @@
 import '@planner/platform/load-env';
-import { createPlanningDatasetProvider } from '@planner/connectors';
+import { createPlanningDatasetProvider, defaultEpicId } from '@planner/connectors';
 import { createDataPlatform } from '@planner/data';
-import { CapacityPlannerAgent, createCheckpointer, createPlanningTools, defaultEpicId } from '@planner/intelligence';
+import { CapacityPlannerAgent, createCheckpointer, createPlanningTools } from '@planner/intelligence';
 import { loadConfig, log } from '@planner/platform';
 import { developmentAuthenticator, entraAuthenticator } from '@planner/intelligence';
 import { buildServer } from './server.js';

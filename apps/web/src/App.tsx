@@ -5,6 +5,7 @@ import { NavLink, Route, Routes } from 'react-router';
 import { inTeams, type ApiClient } from './api';
 import { ApiProvider } from './hooks';
 import { OverviewPage } from './pages/Overview';
+import './app.css';
 
 const CapacityPage = lazy(() => import('./pages/Capacity').then((module) => ({ default: module.CapacityPage })));
 const DependenciesPage = lazy(() =>
@@ -47,9 +48,9 @@ export function App({ client, queryClient }: { client: ApiClient; queryClient?: 
           >
             Skip to content
           </a>
-          <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', minHeight: '100vh' }}>
-            <nav aria-label="Planner sections" style={{ padding: 16, borderRight: '1px solid #e1dfdd' }}>
-              <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 8 }}>
+          <div className="planner-shell">
+            <nav aria-label="Planner sections">
+              <ul>
                 {pages.map((page) => (
                   <li key={page.path}>
                     <NavLink
@@ -66,7 +67,7 @@ export function App({ client, queryClient }: { client: ApiClient; queryClient?: 
                 ))}
               </ul>
             </nav>
-            <main id="main" style={{ padding: 24 }}>
+            <main id="main">
               <Suspense fallback={<Spinner label="Loading page" />}>
                 <Routes>
                   {pages.map((page) => (

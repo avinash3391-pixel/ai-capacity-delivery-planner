@@ -2,11 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { DefaultAzureCredential } from '@azure/identity';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
-import { createPlanningDatasetProvider, JiraCommentWriter, type PlanningDatasetProvider } from '@planner/connectors';
+import {
+  createPlanningDatasetProvider,
+  defaultEpicId,
+  JiraCommentWriter,
+  type PlanningDatasetProvider
+} from '@planner/connectors';
 import type { AuditLog, RateLimiter } from '@planner/data';
 import { knowledgeCorpus } from '@planner/fixtures';
 import { createKnowledgeRuntime } from '@planner/knowledge';
-import { DEFAULT_EPIC_ID } from '@planner/planning';
 import { countEvent, loadConfig, traced, type AppConfig } from '@planner/platform';
 import {
   Command,
@@ -58,11 +62,6 @@ export interface AgentReply {
 
 /** Local CLI and demo identity; hosted channels must pass the signed-in user's principal. */
 export const LOCAL_PRINCIPAL: Principal = { userId: 'local-user', roles: ['MANAGER'], teamIds: ['*'] };
-
-/** The epic every channel plans by default (mock data always uses the demo epic). */
-export function defaultEpicId(config: AppConfig): string {
-  return config.data.source === 'real' ? (config.planning.epicId ?? DEFAULT_EPIC_ID) : DEFAULT_EPIC_ID;
-}
 
 function defaultShield(config: AppConfig): PromptShield {
   if (!config.contentSafety) return new HeuristicPromptShield();

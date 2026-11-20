@@ -1,6 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_EPIC_ID } from '@planner/planning';
+import { loadConfig, type AppConfig } from '@planner/platform';
 import { AhaProvider, JiraProvider, WorkdayProvider } from '../src/real-connectors.js';
-import { EnterprisePlanningDatasetProvider, MockPlanningDatasetProvider } from '../src/provider.js';
+import { defaultEpicId, EnterprisePlanningDatasetProvider, MockPlanningDatasetProvider } from '../src/provider.js';
+
+describe('defaultEpicId', () => {
+  it('plans the demo epic with mock data even when a real epic is configured', () => {
+    expect(defaultEpicId(loadConfig({ DATA_SOURCE: 'mock', PLANNING_EPIC_ID: 'PDS-120851' }))).toBe(DEFAULT_EPIC_ID);
+  });
+
+  it('plans the configured epic with real data', () => {
+    const config = { data: { source: 'real' }, planning: { epicId: 'PDS-120851' } } as AppConfig;
+    expect(defaultEpicId(config)).toBe('PDS-120851');
+  });
+});
 
 describe('MockPlanningDatasetProvider', () => {
   it('keeps the baseline demo as the default', async () => {
