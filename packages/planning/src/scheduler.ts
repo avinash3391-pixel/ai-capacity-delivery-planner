@@ -116,9 +116,17 @@ function internalBlockers(state: ItemState, states: ItemState[]): ItemState[] {
   return states.filter((other) => other !== state && ids.has(other.item.id));
 }
 
-function capacityLookup(dataset: PlanningDataset, employees: Employee[], startDate: string, endDate: string) {
+export type CapacityLookup = Map<string, Map<string, number>>;
+
+/** Net working hours per person per day; independent of work-item effort, so it can be reused across runs. */
+export function buildCapacityLookup(
+  dataset: PlanningDataset,
+  startDate: string,
+  endDate = addDays(startDate, HORIZON_DAYS)
+): CapacityLookup {
+  const employees: Employee[] = dataset.employees;
   const calendar = calendarFor(dataset);
-  const byPerson = new Map<string, Map<string, number>>();
+  const byPerson: CapacityLookup = new Map();
   for (const employee of employees) {
     const days = new Map<string, number>();
     if (usesAggregateCapacity(employee)) {
@@ -149,13 +157,13 @@ export function buildSchedule(
   epicId: string,
   startDate: string,
   feasibility: SkillFeasibility,
-  horizonDays = HORIZON_DAYS
+  horizonDays = HORIZON_DAYS,
+  capacity: CapacityLookup = buildCapacityLookup(dataset, startDate, addDays(startDate, horizonDays))
 ): DeliverySchedule {
   const horizonEndDate = addDays(startDate, horizonDays);
   const states = buildSegments(dataset, epicId, feasibility);
   for (const state of states) resolveExternalStart(dataset, state, startDate);
   const segments = states.flatMap((state) => (state.unschedulableReason ? [] : state.segments));
-  const capacity = capacityLookup(dataset, dataset.employees, startDate, horizonEndDate);
   const stateOf = new Map(
     segments.map((segment) => [segment, states.find((state) => state.segments.includes(segment))])
   );

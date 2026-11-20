@@ -4,6 +4,8 @@ export * from './capacity.js';
 export * from './skills.js';
 export * from './allocation.js';
 export * from './scheduler.js';
+export * from './forecast.js';
+export * from './estimation.js';
 export * from './scenarios.js';
 export * from './risks.js';
 export * from './recommendations.js';

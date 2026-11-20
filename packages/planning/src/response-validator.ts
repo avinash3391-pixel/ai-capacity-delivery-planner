@@ -208,7 +208,8 @@ export function validateDeliveryAssessment(
     schedule: {
       earliestCompletionDate: completion,
       criticalPath: plan.schedule?.criticalPath ?? [],
-      meetsTarget
+      meetsTarget,
+      forecast: plan.forecast
     },
     issues,
     sources,

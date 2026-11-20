@@ -83,6 +83,18 @@ function renderForecast(assessment: ValidatedAssessment): string[] {
     `- Earliest calculable completion: ${formatDisplayDate(schedule.earliestCompletionDate)}${comparison}`
   ];
   if (schedule.criticalPath.length) lines.push(`- Driven by: ${schedule.criticalPath.join(' -> ')}`);
+  const forecast = schedule.forecast;
+  if (forecast?.status === 'OK' && forecast.p50) {
+    const label =
+      forecast.calibration === 'BACKTESTED'
+        ? 'backtested against past work'
+        : 'not yet calibrated, so treat it as a range rather than a probability';
+    lines.push(
+      `- Simulated range from ${forecast.historySampleSize} past estimate-vs-actual records (${label}): typical ${formatDisplayDate(forecast.p50)}, cautious ${forecast.p85 ? formatDisplayDate(forecast.p85) : 'beyond the simulated horizon'}`
+    );
+  } else if (forecast?.status === 'INSUFFICIENT_HISTORY') {
+    lines.push('- Simulated range: not shown until at least 6 completed items have both estimates and actuals.');
+  }
   return lines;
 }
 

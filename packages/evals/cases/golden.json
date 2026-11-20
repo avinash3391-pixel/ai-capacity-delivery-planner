@@ -11,6 +11,7 @@
       "Epic remaining effort: 301 h",
       "React Native: 112 h needed; Resource B 100 h; 12 h short",
       "Earliest calculable completion: Dec 21, 2026 (2026-12-21)",
+      "Simulated range from 8 past estimate-vs-actual records (not yet calibrated",
       "Defer TASK-3 to free Resource B for React Native work",
       "not a delivery probability"
     ]

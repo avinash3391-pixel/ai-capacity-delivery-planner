@@ -9,6 +9,8 @@
   "dependencies": {
     "@planner/domain": "*",
     "@planner/fixtures": "*",
-    "@planner/platform": "*"
+    "@planner/planning": "*",
+    "@planner/platform": "*",
+    "zod": "^4.6.7"
   }
 }

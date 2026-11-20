@@ -69,5 +69,12 @@ services:
     ports:
       - '3978:3978'
 
+  forecast-service:
+    profiles: ['apps']
+    build:
+      context: apps/forecast-service
+    ports:
+      - '8080:8080'
+
 volumes:
   postgres-data:

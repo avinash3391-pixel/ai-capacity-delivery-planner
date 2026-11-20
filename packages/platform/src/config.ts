@@ -61,6 +61,7 @@ export const environmentSchema = z
 
     HTTP_USER_AGENT: text.default('ai-capacity-delivery-planner'),
     HTTP_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+    FORECAST_SERVICE_URL: z.url().optional(),
 
     LLM_ENABLED: flag(false),
     FEATURE_WRITE_BACK: flag(false),
@@ -96,6 +97,7 @@ export const environmentSchema = z
       );
       if (env.AHA_ENABLED) requireKeys(['AHA_BASE_URL', 'AHA_API_TOKEN'], 'AHA_ENABLED=true');
     }
+    if (env.FEATURE_FORECAST_SERVICE) requireKeys(['FORECAST_SERVICE_URL'], 'FEATURE_FORECAST_SERVICE=true');
 
     const start = env.PLANNING_WINDOW_START_DATE;
     const end = env.PLANNING_WINDOW_END_DATE;
@@ -163,6 +165,7 @@ export interface AppConfig {
   jira?: JiraConfig;
   workday?: WorkdayConfig;
   aha?: AhaConfig;
+  forecastService?: { baseUrl: string };
   flags: FeatureFlags;
 }
 
@@ -245,6 +248,8 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
             query: env.AHA_FEATURE_QUERY
           }
         : undefined,
+    forecastService:
+      env.FEATURE_FORECAST_SERVICE && env.FORECAST_SERVICE_URL ? { baseUrl: env.FORECAST_SERVICE_URL } : undefined,
     flags: {
       llm: env.LLM_ENABLED,
       writeBack: env.FEATURE_WRITE_BACK,

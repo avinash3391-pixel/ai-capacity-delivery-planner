@@ -203,6 +203,51 @@ export interface RecoveryPlan {
   meetsTarget: boolean;
 }
 
+export interface EstimateBacktest {
+  points: number;
+  coverageP85: number;
+  calibrated: boolean;
+}
+
+export interface CompletionForecast {
+  status: 'OK' | 'INSUFFICIENT_HISTORY' | 'NOT_SCHEDULABLE';
+  method: 'MONTE_CARLO_ESTIMATE_ERROR';
+  runs: number;
+  seed: number;
+  historySampleSize: number;
+  p50?: string;
+  p85?: string;
+  incompleteRuns: number;
+  calibration: 'UNCALIBRATED' | 'BACKTESTED';
+  backtest: EstimateBacktest;
+}
+
+export interface EffortEstimate {
+  status: 'OK' | 'INSUFFICIENT_HISTORY';
+  method: 'SIMILAR_HISTORY';
+  sampleSize: number;
+  p25Hours?: number;
+  p50Hours?: number;
+  p75Hours?: number;
+  evidence: { id: string; title: string; similarity: number; estimateHours: number; actualHours: number }[];
+}
+
+export interface ScenarioOutcomeSummary {
+  completionDate?: string;
+  shortfallHours: number;
+  highRisks: number;
+  meetsTarget: boolean;
+  availableHours: number;
+  demandHours: number;
+}
+
+export interface ScenarioComparison {
+  operations: string[];
+  baseline: ScenarioOutcomeSummary;
+  scenario: ScenarioOutcomeSummary;
+  completionShiftDays?: number;
+}
+
 export interface DeliveryPlan {
   teamName: string;
   epicId: string;
@@ -214,6 +259,7 @@ export interface DeliveryPlan {
   teamCapacity: TeamCapacity;
   feasibility: SkillFeasibility;
   schedule?: DeliverySchedule;
+  forecast?: CompletionForecast;
   risks: Risk[];
   recommendations: Recommendation[];
   recoveryPlan?: RecoveryPlan;

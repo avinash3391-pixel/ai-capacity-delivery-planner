@@ -1,14 +1,27 @@
-import type { DeliveryPlan, PlanningDataset, Risk } from '@planner/domain';
+import { scenarioOperationSchema } from '@planner/domain';
+import type {
+  DeliveryPlan,
+  PlanningDataset,
+  Risk,
+  ScenarioComparison,
+  ScenarioOperationInput,
+  ScenarioOutcomeSummary
+} from '@planner/domain';
 import { assessSkillFeasibility } from './allocation.js';
 import { calculateTeamCapacity, DEFAULT_EPIC_ID, resolveAssessmentWindow, toCapacitySummary } from './capacity.js';
-import { addDays, isIsoDate } from './dates.js';
+import { addDays, daysBetween, isIsoDate } from './dates.js';
+import { simulateCompletion } from './forecast.js';
 import { generateRecommendations, type PlanOutcome } from './recommendations.js';
 import { buildRiskContext, detectRisks } from './risks.js';
+import { applyScenario, describeOperation } from './scenarios.js';
 import { buildSchedule } from './scheduler.js';
 
 export interface DeliveryPlanOptions {
   targetDate?: string;
   includeRecommendations?: boolean;
+  /** Adds a seeded Monte Carlo completion range; off by default because it re-runs the schedule. */
+  includeForecast?: boolean;
+  forecastRuns?: number;
 }
 
 const STAFFING_HORIZON_DAYS = 120;
@@ -50,6 +63,9 @@ export function buildDeliveryPlan(
     teamCapacity,
     feasibility,
     schedule,
+    forecast: options.includeForecast
+      ? simulateCompletion(dataset, epicId, window.startDate, staffing, { runs: options.forecastRuns })
+      : undefined,
     risks,
     recommendations: []
   };
@@ -77,4 +93,37 @@ export function outcomeOf(plan: DeliveryPlan): PlanOutcome {
 
 export function evaluateOutcome(dataset: PlanningDataset, epicId: string, targetDate?: string): PlanOutcome {
   return outcomeOf(buildDeliveryPlan(dataset, epicId, { targetDate, includeRecommendations: false }));
+}
+
+function summarize(plan: DeliveryPlan): ScenarioOutcomeSummary {
+  const outcome = outcomeOf(plan);
+  return {
+    completionDate: outcome.completionDate,
+    shortfallHours: outcome.shortfallHours,
+    highRisks: outcome.highRisks,
+    meetsTarget: outcome.meetsTarget,
+    availableHours: plan.capacity.availableHours,
+    demandHours: plan.capacity.requiredHours
+  };
+}
+
+/** Baseline-versus-scenario comparison; the input dataset is not modified. */
+export function compareScenario(
+  dataset: PlanningDataset,
+  operations: ScenarioOperationInput[],
+  epicId = DEFAULT_EPIC_ID,
+  targetDate?: string
+): ScenarioComparison {
+  const scenario = applyScenario(dataset, operations);
+  const baseline = summarize(buildDeliveryPlan(dataset, epicId, { targetDate, includeRecommendations: false }));
+  const after = summarize(buildDeliveryPlan(scenario, epicId, { targetDate, includeRecommendations: false }));
+  return {
+    operations: operations.map((operation) => describeOperation(scenarioOperationSchema.parse(operation), dataset)),
+    baseline,
+    scenario: after,
+    completionShiftDays:
+      baseline.completionDate && after.completionDate
+        ? daysBetween(baseline.completionDate, after.completionDate)
+        : undefined
+  };
 }

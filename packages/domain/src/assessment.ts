@@ -1,4 +1,4 @@
-import type { DeliveryPlan } from './types.js';
+import type { CompletionForecast, DeliveryPlan } from './types.js';
 
 export type AssessmentVerdict = 'FEASIBLE' | 'AT_RISK' | 'NOT_FEASIBLE' | 'NOT_ENOUGH_DATA';
 export type ValidationSeverity = 'ERROR' | 'WARNING';
@@ -56,6 +56,7 @@ export interface ScheduleEvidence {
   earliestCompletionDate?: string;
   criticalPath: string[];
   meetsTarget: boolean;
+  forecast?: CompletionForecast;
 }
 
 export interface SourceEvidence {

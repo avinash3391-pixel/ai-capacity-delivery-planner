@@ -63,7 +63,10 @@ export class CapacityPlannerAgent {
         return this.recommendations(dataset, planningDataNote);
       default: {
         const requestedTargetDate = intent.type === 'DELIVERY_PLAN' ? intent.requestedTargetDate : undefined;
-        const plan = buildDeliveryPlan(dataset, this.epicId, { targetDate: requestedTargetDate });
+        const plan = buildDeliveryPlan(dataset, this.epicId, {
+          targetDate: requestedTargetDate,
+          includeForecast: true
+        });
         const assessment = validateDeliveryAssessment(dataset, plan, this.epicId, {
           requestedTargetDate,
           requestKind: intent.type === 'DELIVERY_FORECAST' ? 'DELIVERY_FORECAST' : 'TARGET_DATE'

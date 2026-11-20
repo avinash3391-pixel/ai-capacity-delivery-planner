@@ -30,6 +30,21 @@ jobs:
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
 
+  forecast-service:
+    name: Forecast service (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/forecast-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e '.[dev]'
+      - run: pytest -q
+      - run: docker build -t capacity-planner/forecast-service:ci .
+
   container:
     name: Container image (${{ matrix.app }})
     needs: verify
