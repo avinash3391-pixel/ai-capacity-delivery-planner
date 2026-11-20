@@ -4,7 +4,7 @@ import type { AppConfig, StoreConfig } from '@planner/platform';
 import { AzureBlobStore, ServiceBusMessageBus } from './azure.js';
 import { createMemoryDataPlatform } from './memory.js';
 import type { DataPlatform } from './ports.js';
-import { PostgresAuditLog, PostgresDatasetStore, PostgresOutbox } from './postgres.js';
+import { PostgresAuditLog, PostgresDatasetStore, PostgresLearningStore, PostgresOutbox } from './postgres.js';
 import { connectRedis, RedisCache, RedisIdempotencyStore, RedisRateLimiter } from './redis.js';
 
 const POSTGRES_ENTRA_SCOPE = 'https://ossrdbms-aad.database.windows.net/.default';
@@ -39,6 +39,7 @@ export async function createDataPlatform(config: AppConfig): Promise<DataPlatfor
     kind: 'azure',
     datasets: new PostgresDatasetStore(pool),
     audit: new PostgresAuditLog(pool),
+    learning: new PostgresLearningStore(pool),
     outbox: new PostgresOutbox(pool),
     bus: bus ?? platform.bus,
     cache: redis ? new RedisCache(redis) : platform.cache,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MockPlanningDatasetProvider } from '@planner/connectors';
-import { createMemoryDataPlatform } from '@planner/data';
+import { createMemoryDataPlatform, type DataPlatform } from '@planner/data';
 import { CapacityPlannerAgent, createPlanningTools } from '@planner/intelligence';
 import { AuthError, developmentAuthenticator, type Authenticator } from '@planner/intelligence';
 import { planToCsv } from '../src/exports.js';
@@ -8,13 +8,16 @@ import { buildServer } from '../src/server.js';
 import { buildDeliveryPlan } from '@planner/planning';
 import { mockPlanningDataset } from '@planner/fixtures';
 
-function server(authenticate: Authenticator = developmentAuthenticator('phoenix')) {
+function server(
+  authenticate: Authenticator = developmentAuthenticator('phoenix'),
+  platform: DataPlatform = createMemoryDataPlatform()
+) {
   const datasets = new MockPlanningDatasetProvider();
   return buildServer({
     datasets,
     registry: createPlanningTools(),
     agent: new CapacityPlannerAgent(datasets, undefined, { models: null }),
-    platform: createMemoryDataPlatform(),
+    platform,
     epicId: 'PDS-117632',
     authenticate,
     allowedOrigins: ['https://dashboard.example.com']
@@ -140,5 +143,35 @@ describe('planning API', () => {
     const denied = await app.inject({ url: '/v1/health', headers: { origin: 'https://evil.example.com' } });
     expect(allowed.headers['access-control-allow-origin']).toBe('https://dashboard.example.com');
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('reports forecast calibration and assistant feedback for the learning loop', async () => {
+    const platform = createMemoryDataPlatform();
+    await platform.learning.recordPrediction({
+      teamId: 'phoenix',
+      epicId: 'PDS-117632',
+      inputHash: 'h1',
+      engineVersion: '2.1.0',
+      asOfDate: '2026-11-01',
+      predictedCompletion: '2026-12-01',
+      p85: '2026-12-05'
+    });
+    await platform.learning.recordOutcome({ teamId: 'phoenix', epicId: 'PDS-117632', completedDate: '2026-12-04' });
+    await platform.audit.append({
+      teamId: 'phoenix',
+      actor: 'u1',
+      action: 'assistant.feedback',
+      subject: 'DELIVERY_PLAN',
+      details: { rating: -1 }
+    });
+    const app = server(undefined, platform);
+
+    const calibration = await app.inject({ url: '/v1/teams/phoenix/calibration', headers: as('VIEWER') });
+    expect(calibration.json()).toMatchObject({
+      report: { status: 'INSUFFICIENT_HISTORY', predictions: 1, biasDays: 3, p85Coverage: 1 }
+    });
+    expect((await app.inject({ url: '/v1/teams/phoenix/feedback', headers: as('VIEWER') })).statusCode).toBe(403);
+    const feedback = await app.inject({ url: '/v1/teams/phoenix/feedback?days=7', headers: as('MANAGER') });
+    expect(feedback.json()).toEqual({ positive: 0, negative: 1, negativeByIntent: { DELIVERY_PLAN: 1 } });
   });
 });

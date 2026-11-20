@@ -6,6 +6,23 @@ import { planCacheKey } from './snapshots.js';
 
 export const AUDIT_EXPORT_CONTAINER = 'audit-export';
 
+/** Assistant feedback (thumbs up/down audited as assistant.feedback) in a time window, with negatives by intent. */
+export async function feedbackSummary(
+  audit: AuditLog,
+  teamId: string,
+  fromIso: string,
+  toIso: string
+): Promise<{ positive: number; negative: number; negativeByIntent: Record<string, number> }> {
+  const events = (await audit.between(teamId, fromIso, toIso)).filter((event) => event.action === 'assistant.feedback');
+  const negative = events.filter((event) => event.details?.rating !== 1);
+  const negativeByIntent: Record<string, number> = {};
+  for (const event of negative) {
+    const intent = event.subject ?? 'unknown';
+    negativeByIntent[intent] = (negativeByIntent[intent] ?? 0) + 1;
+  }
+  return { positive: events.length - negative.length, negative: negative.length, negativeByIntent };
+}
+
 /**
  * Writes one UTC day of a team's audit events as JSON Lines to a write-once container (immutability policy in infra).
  * Existing day files are never rewritten, so re-runs are safe.

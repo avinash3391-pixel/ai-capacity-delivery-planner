@@ -7,6 +7,9 @@ import type {
   AuditEventInput,
   AuditLog,
   DatasetStore,
+  DeliveryOutcome,
+  ForecastPrediction,
+  LearningStore,
   Outbox,
   OutboxEntry,
   PlannerTopic,
@@ -215,6 +218,84 @@ export class PostgresAuditLog implements AuditLog {
  * Transactional outbox. Enqueue runs under the team's RLS scope; claiming spans teams and must use the
  * sync-worker role (BYPASSRLS) in deployed environments.
  */
+export class PostgresLearningStore implements LearningStore {
+  constructor(private readonly pool: pg.Pool) {}
+
+  async recordPrediction(prediction: ForecastPrediction) {
+    return withTeam(this.pool, prediction.teamId, async (client) => {
+      const result = await client.query(
+        `INSERT INTO forecast_predictions
+           (team_id, epic_id, input_hash, engine_version, as_of_date, target_date, predicted_completion, p50, p85, verdict)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (team_id, epic_id, input_hash, engine_version) DO NOTHING`,
+        [
+          prediction.teamId,
+          prediction.epicId,
+          prediction.inputHash,
+          prediction.engineVersion,
+          prediction.asOfDate,
+          prediction.targetDate ?? null,
+          prediction.predictedCompletion ?? null,
+          prediction.p50 ?? null,
+          prediction.p85 ?? null,
+          prediction.verdict ?? null
+        ]
+      );
+      return (result.rowCount ?? 0) > 0;
+    });
+  }
+
+  async recordOutcome(outcome: DeliveryOutcome) {
+    return withTeam(this.pool, outcome.teamId, async (client) => {
+      const result = await client.query(
+        'INSERT INTO delivery_outcomes (team_id, epic_id, completed_date) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [outcome.teamId, outcome.epicId, outcome.completedDate]
+      );
+      return (result.rowCount ?? 0) > 0;
+    });
+  }
+
+  async predictions(teamId: string, epicId?: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      // Dates are returned as text so no time-zone conversion can shift them.
+      const result = await client.query<Record<string, string | null>>(
+        `SELECT team_id, epic_id, input_hash, engine_version, verdict,
+                to_char(as_of_date, 'YYYY-MM-DD') AS as_of_date,
+                to_char(target_date, 'YYYY-MM-DD') AS target_date,
+                to_char(predicted_completion, 'YYYY-MM-DD') AS predicted_completion,
+                to_char(p50, 'YYYY-MM-DD') AS p50,
+                to_char(p85, 'YYYY-MM-DD') AS p85
+           FROM forecast_predictions
+          WHERE team_id = $1 AND ($2::text IS NULL OR epic_id = $2)
+          ORDER BY as_of_date, id`,
+        [teamId, epicId ?? null]
+      );
+      return result.rows.map((row) => ({
+        teamId: String(row.team_id),
+        epicId: String(row.epic_id),
+        inputHash: String(row.input_hash),
+        engineVersion: String(row.engine_version),
+        asOfDate: String(row.as_of_date),
+        targetDate: row.target_date ?? undefined,
+        predictedCompletion: row.predicted_completion ?? undefined,
+        p50: row.p50 ?? undefined,
+        p85: row.p85 ?? undefined,
+        verdict: row.verdict ?? undefined
+      }));
+    });
+  }
+
+  async outcomes(teamId: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<{ epic_id: string; completed_date: string }>(
+        "SELECT epic_id, to_char(completed_date, 'YYYY-MM-DD') AS completed_date FROM delivery_outcomes WHERE team_id = $1",
+        [teamId]
+      );
+      return result.rows.map((row) => ({ teamId, epicId: row.epic_id, completedDate: row.completed_date }));
+    });
+  }
+}
+
 export class PostgresOutbox implements Outbox {
   constructor(private readonly pool: pg.Pool) {}
 

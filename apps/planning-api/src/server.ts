@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { PlanningDatasetProvider } from '@planner/connectors';
-import { datasetHash, type DataPlatform } from '@planner/data';
+import { datasetHash, feedbackSummary, type DataPlatform } from '@planner/data';
 import { scenarioOperationSchema, type PlanningDataset, type ValidatedAssessment } from '@planner/domain';
+import { calibrationReport } from '@planner/planning';
 import {
   canUse,
   ToolError,
@@ -244,6 +245,37 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
       scope: 'team:write',
       query: z.object({ limit }),
       handler: async ({ dataset, input }) => deps.platform.audit.recent(dataset?.teamId ?? '', input.limit as number)
+    },
+    {
+      method: 'GET',
+      path: '/v1/teams/:teamId/calibration',
+      operationId: 'getForecastCalibration',
+      summary: 'How past forecasts compared with actual completions (observed frequencies, not probabilities)',
+      tag: 'learning',
+      team: true,
+      handler: async ({ dataset }) => {
+        const teamId = dataset?.teamId ?? '';
+        const predictions = await deps.platform.learning.predictions(teamId, deps.epicId);
+        return {
+          report: calibrationReport(predictions, await deps.platform.learning.outcomes(teamId)),
+          recent: predictions.slice(-20)
+        };
+      }
+    },
+    {
+      method: 'GET',
+      path: '/v1/teams/:teamId/feedback',
+      operationId: 'getAssistantFeedback',
+      summary: 'Assistant feedback for the last N days, with negative ratings by intent (managers and administrators)',
+      tag: 'learning',
+      team: true,
+      scope: 'team:write',
+      query: z.object({ days: z.coerce.number().int().min(1).max(365).default(30) }),
+      handler: async ({ dataset, input }) => {
+        const to = new Date();
+        const from = new Date(to.getTime() - (input.days as number) * 86_400_000);
+        return feedbackSummary(deps.platform.audit, dataset?.teamId ?? '', from.toISOString(), to.toISOString());
+      }
     },
     {
       method: 'GET',

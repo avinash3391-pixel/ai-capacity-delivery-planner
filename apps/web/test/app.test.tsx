@@ -90,6 +90,13 @@ describe('dashboard', () => {
     await expectAccessible(container);
   });
 
+  it('shows the forecast range and how accurate past forecasts were', async () => {
+    const { container } = renderAt('/forecast');
+    expect(await screen.findByText(/Typical completion Dec 23, 2026/, {}, { timeout: 10_000 })).toBeTruthy();
+    expect(await screen.findByText(/No completed epics yet/, {}, { timeout: 10_000 })).toBeTruthy();
+    await expectAccessible(container);
+  });
+
   it('answers assistant questions with grounded numbers', async () => {
     renderAt('/assistant');
     fireEvent.change(await screen.findByLabelText(/Ask about delivery/, {}, { timeout: 10_000 }), {

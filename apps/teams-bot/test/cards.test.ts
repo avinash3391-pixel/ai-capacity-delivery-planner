@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentReply } from '@planner/intelligence';
-import { alertCard, answerCard, approvalCard } from '../src/cards.js';
+import { alertCard, answerCard, approvalCard, digestCard } from '../src/cards.js';
 import { principalForTeamsUser } from '../src/identity.js';
 
 const decision: AgentReply = {
@@ -13,6 +13,31 @@ const decision: AgentReply = {
 };
 
 describe('Teams cards', () => {
+  it('summarises the week with dates, risks, forecast accuracy and feedback', () => {
+    const card = digestCard(
+      {
+        week: '2026-W48',
+        teamName: 'Team Phoenix',
+        epicId: 'PDS-117632',
+        targetDate: '2026-12-17',
+        completionDate: '2026-12-21',
+        health: 'AT_RISK',
+        riskIndex: 62,
+        shortfallHours: 12,
+        risks: [{ severity: 'HIGH', message: 'React Native work is 12 h short.' }],
+        recommendations: ['Defer TASK-3'],
+        calibration: { status: 'OPTIMISTIC', predictions: 12, p85Coverage: 0.58 },
+        feedback: { positive: 4, negative: 1 }
+      },
+      'https://planner.example.com'
+    );
+    const text = JSON.stringify(card);
+    expect(text).toContain('Dec 21, 2026');
+    expect(text).toContain('not a probability');
+    expect(text).toContain('58% of 12 past forecasts');
+    expect(text).toContain('treat dates with extra caution');
+    expect(text).toContain('4 helpful, 1 not helpful');
+  });
   it('leads with the decision and keeps evidence behind a Why? toggle', () => {
     const card = answerCard(decision) as unknown as {
       body: { text?: string; id?: string; isVisible?: boolean; color?: string }[];

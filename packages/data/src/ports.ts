@@ -1,15 +1,26 @@
 import type { PlanningDataset } from '@planner/domain';
 
-export const plannerTopics = ['source.changed', 'snapshot.recompute', 'alerts.evaluate', 'knowledge.ingest'] as const;
+export const plannerTopics = [
+  'source.changed',
+  'snapshot.recompute',
+  'alerts.evaluate',
+  'knowledge.ingest',
+  'alerts.deliver',
+  'digest.deliver'
+] as const;
 export type PlannerTopic = (typeof plannerTopics)[number];
 
-/** Topics each worker subscription handles (one topic per message subject on the planner-events topic). */
+/** Topics each subscription handles (one topic per message subject on the planner-events topic). */
 export const plannerSubscriptions = {
   'snapshot-recompute': ['source.changed', 'snapshot.recompute'],
   'alerts-evaluate': ['alerts.evaluate'],
-  'knowledge-ingest': ['knowledge.ingest']
+  'knowledge-ingest': ['knowledge.ingest'],
+  // Consumed by the Teams bot, which owns the conversation references for proactive messages.
+  'teams-delivery': ['alerts.deliver', 'digest.deliver']
 } as const satisfies Record<string, readonly PlannerTopic[]>;
 export type PlannerSubscription = keyof typeof plannerSubscriptions;
+/** Subscriptions the sync worker consumes. */
+export const workerSubscriptions = ['snapshot-recompute', 'alerts-evaluate', 'knowledge-ingest'] as const;
 
 /** Whether a subscription receives a topic; unknown subscription names receive every topic. */
 export function subscriptionAccepts(subscription: string, topic: string): boolean {
@@ -58,6 +69,56 @@ export interface AuditLog {
   between(teamId: string, fromIso: string, toIso: string): Promise<(AuditEventInput & { occurredAt: string })[]>;
 }
 
+/** One engine forecast for an epic, keyed by the dataset it was computed from. */
+export interface ForecastPrediction {
+  teamId: string;
+  epicId: string;
+  inputHash: string;
+  engineVersion: string;
+  asOfDate: string;
+  targetDate?: string;
+  predictedCompletion?: string;
+  p50?: string;
+  p85?: string;
+  verdict?: string;
+}
+
+export interface DeliveryOutcome {
+  teamId: string;
+  epicId: string;
+  completedDate: string;
+}
+
+/** alerts.deliver payload. */
+export interface AlertDelivery {
+  epicId: string;
+  alerts: { severity: 'HIGH' | 'MEDIUM' | 'LOW'; message: string }[];
+}
+
+/** digest.deliver payload: the weekly summary posted to Teams. */
+export interface WeeklyDigest {
+  week: string;
+  teamName: string;
+  epicId: string;
+  targetDate: string;
+  completionDate?: string;
+  health: string;
+  riskIndex: number;
+  shortfallHours: number;
+  risks: { severity: 'HIGH' | 'MEDIUM' | 'LOW'; message: string }[];
+  recommendations: string[];
+  calibration: { status: string; predictions: number; p85Coverage?: number };
+  feedback: { positive: number; negative: number };
+}
+
+/** Learning loop: predictions are recorded once per dataset; the first observed completion wins. */
+export interface LearningStore {
+  recordPrediction(prediction: ForecastPrediction): Promise<boolean>;
+  recordOutcome(outcome: DeliveryOutcome): Promise<boolean>;
+  predictions(teamId: string, epicId?: string): Promise<ForecastPrediction[]>;
+  outcomes(teamId: string): Promise<DeliveryOutcome[]>;
+}
+
 export interface OutboxEntry {
   id: string;
   teamId: string;
@@ -104,6 +165,7 @@ export interface DataPlatform {
   kind: 'memory' | 'azure';
   datasets: DatasetStore;
   audit: AuditLog;
+  learning: LearningStore;
   outbox: Outbox;
   bus: MessageBus;
   cache: Cache;

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MockPlanningDatasetProvider } from '@planner/connectors';
-import { createMemoryDataPlatform, plannerSubscriptions, type MemoryAuditLog } from '@planner/data';
+import { createMemoryDataPlatform, workerSubscriptions, type MemoryAuditLog } from '@planner/data';
 import { createWebhookServer, verifyJiraSignature } from '../src/webhooks.js';
 import { createSyncWorker, type PlanAlert } from '../src/worker.js';
 
@@ -55,8 +55,7 @@ describe('sync worker', () => {
       source: 'MOCK',
       alerts: { send: async (alerts) => void sent.push(...alerts) }
     });
-    for (const subscription of Object.keys(plannerSubscriptions))
-      await platform.bus.subscribe(subscription, worker.handle);
+    for (const subscription of workerSubscriptions) await platform.bus.subscribe(subscription, worker.handle);
 
     await worker.reconcile();
     await worker.reconcile();
@@ -71,6 +70,40 @@ describe('sync worker', () => {
         `phoenix/${(await platform.datasets.latestDataset('phoenix'))?.inputHash}.json`
       )
     ).toBeDefined();
+    const predictions = await platform.learning.predictions('phoenix', 'PDS-117632');
+    expect(predictions).toEqual([
+      expect.objectContaining({ asOfDate: '2026-11-20', predictedCompletion: '2026-12-21', p85: '2026-12-25' })
+    ]);
+
+    const resent = await worker.evaluateAlerts((await platform.datasets.latestDataset('phoenix'))?.inputHash ?? '');
+    expect(resent).toEqual([]);
+  });
+
+  it('queues alerts and one weekly digest for the Teams bot', async () => {
+    const platform = createMemoryDataPlatform();
+    const worker = createSyncWorker({
+      platform,
+      live: new MockPlanningDatasetProvider(),
+      teamId: 'phoenix',
+      epicId: 'PDS-117632',
+      source: 'MOCK'
+    });
+    const delivered: string[] = [];
+    for (const subscription of workerSubscriptions) await platform.bus.subscribe(subscription, worker.handle);
+    await platform.bus.subscribe('teams-delivery', async (message) => void delivered.push(message.topic));
+
+    await worker.reconcile();
+    expect(delivered).toContain('alerts.deliver');
+
+    expect(await worker.weeklyDigest(new Date('2026-11-22T09:00:00Z'))).toBeUndefined();
+    const digest = await worker.weeklyDigest(new Date('2026-11-23T09:00:00Z'));
+    expect(digest).toMatchObject({
+      week: '2026-W48',
+      completionDate: '2026-12-21',
+      calibration: { status: 'NO_OUTCOMES', predictions: 0 }
+    });
+    expect(digest?.risks[0]?.severity).toBe('HIGH');
+    expect(await worker.weeklyDigest(new Date('2026-11-23T15:00:00Z'))).toBeUndefined();
   });
 
   it('routes each topic to one subscription and reprocesses a message after a failed attempt', async () => {
@@ -88,7 +121,7 @@ describe('sync worker', () => {
       }
     });
     const received: string[] = [];
-    for (const subscription of Object.keys(plannerSubscriptions)) {
+    for (const subscription of workerSubscriptions) {
       await platform.bus.subscribe(subscription, async (message) => {
         received.push(subscription);
         await worker.handle(message);

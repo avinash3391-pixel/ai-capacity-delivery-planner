@@ -1,4 +1,6 @@
+import type { WeeklyDigest } from '@planner/data';
 import type { AgentReply, ApprovalRequest } from '@planner/intelligence';
+import { formatDisplayDate } from '@planner/planning';
 
 export type AdaptiveCard = Record<string, unknown> & { type: 'AdaptiveCard' };
 
@@ -137,3 +139,48 @@ export const asAttachment = (content: AdaptiveCard) => ({
   contentType: 'application/vnd.microsoft.card.adaptive',
   content
 });
+
+const calibrationText: Record<string, string> = {
+  NO_OUTCOMES: 'No completed epics yet to check forecasts against.',
+  INSUFFICIENT_HISTORY: 'Too few completed forecasts to judge accuracy yet.',
+  WELL_CALIBRATED: 'Past forecasts have matched actual delivery well.',
+  OPTIMISTIC: 'Past forecasts were too early; treat dates with extra caution.',
+  PESSIMISTIC: 'Past forecasts were too late; dates have been conservative.'
+};
+
+export function digestCard(digest: WeeklyDigest, dashboardUrl?: string): AdaptiveCard {
+  const coverage =
+    digest.calibration.p85Coverage === undefined
+      ? ''
+      : ` ${Math.round(digest.calibration.p85Coverage * 100)}% of ${digest.calibration.predictions} past forecasts finished by their cautious date.`;
+  return card(
+    [
+      text(`Weekly delivery digest — ${digest.teamName} (${digest.week})`, { weight: 'Bolder', size: 'Medium' }),
+      text(
+        `Target ${formatDisplayDate(digest.targetDate)}; earliest completion ${digest.completionDate ? formatDisplayDate(digest.completionDate) : 'not calculable'}. Planning risk index ${digest.riskIndex}/100 (not a probability); skill-aware shortfall ${digest.shortfallHours} h.`
+      ),
+      ...(digest.risks.length ? [text('Top risks', { weight: 'Bolder' })] : []),
+      ...digest.risks.map((risk) => text(`• ${risk.severity}: ${risk.message}`)),
+      ...(digest.recommendations.length ? [text('Suggested actions', { weight: 'Bolder' })] : []),
+      ...digest.recommendations.map((title) => text(`• ${title}`)),
+      text(`Forecast accuracy: ${calibrationText[digest.calibration.status] ?? digest.calibration.status}${coverage}`, {
+        isSubtle: true
+      }),
+      text(
+        `Assistant feedback this week: ${digest.feedback.positive} helpful, ${digest.feedback.negative} not helpful.`,
+        {
+          isSubtle: true
+        }
+      )
+    ],
+    [
+      {
+        type: 'Action.Execute',
+        title: 'What changed?',
+        verb: 'ask',
+        data: { message: 'What are the biggest delivery risks?' }
+      },
+      ...(dashboardUrl ? [{ type: 'Action.OpenUrl', title: 'Open dashboard', url: dashboardUrl }] : [])
+    ]
+  );
+}

@@ -232,6 +232,7 @@ var busSubscriptions = [
   { name: 'snapshot-recompute', filter: 'sys.Label IN (\'source.changed\', \'snapshot.recompute\')', lock: 'PT1M', deliveries: 10 }
   { name: 'alerts-evaluate', filter: 'sys.Label = \'alerts.evaluate\'', lock: 'PT1M', deliveries: 10 }
   { name: 'knowledge-ingest', filter: 'sys.Label = \'knowledge.ingest\'', lock: 'PT5M', deliveries: 5 }
+  { name: 'teams-delivery', filter: 'sys.Label IN (\'alerts.deliver\', \'digest.deliver\')', lock: 'PT1M', deliveries: 10 }
 ]
 
 resource subscriptions 'Microsoft.ServiceBus/namespaces/topics/subscriptions@2022-10-01-preview' = [
@@ -415,7 +416,7 @@ resource blobContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
   }
 ]
 
-// Only the sync worker dispatches the outbox and consumes subscriptions.
+// The sync worker dispatches the outbox and consumes its subscriptions; the bot consumes teams-delivery.
 resource busRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
   for role in [roles.busSender, roles.busReceiver]: {
     scope: bus
@@ -427,6 +428,16 @@ resource busRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
     }
   }
 ]
+
+resource botBusReceiver 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: subscriptions[3]
+  name: guid(bus.id, identities[2].id, roles.busReceiver)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.busReceiver)
+    principalId: identities[2].properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
 
 resource searchIndexContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
   for i in dataApps: if (enableAiSearch) {
@@ -605,7 +616,7 @@ module botApp 'app.bicep' = {
       { name: 'TEAMS_SKIP_AUTH', value: 'false' }
     ])
   }
-  dependsOn: [secretsUser, acrPull, settingSecrets, redisUrl, postgresAdmin, blobContributor]
+  dependsOn: [secretsUser, acrPull, settingSecrets, redisUrl, postgresAdmin, blobContributor, botBusReceiver, subscriptionRules]
 }
 
 module workerApp 'app.bicep' = {

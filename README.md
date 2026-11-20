@@ -634,6 +634,14 @@ Dashboard end-to-end tests: `npx playwright install chromium` once, then `npm ru
 
 **Operations**: traces, metrics (`planner.operation.duration`, `planner.events`, `planner.llm.tokens`) and logs go to Application Insights with secrets and personal data scrubbed. The sync worker exports each day's audit events to the immutable `audit-export` container.
 
+## 18.2 Learning loop and proactive copilot
+
+- **Forecast learning.** Each recomputed plan records a prediction: earliest date, typical (P50) and cautious (P85) dates, keyed by dataset and engine version. When all of an epic's linked work is done and every source is healthy, its completion date is recorded once. `GET /v1/teams/{team}/calibration` and the dashboard's Forecast page report average miss, bias and the observed share of forecasts that finished by their cautious date. These are past frequencies, never probabilities. The report says "insufficient history" until at least 10 forecasts can be checked.
+- **Feedback analytics.** Thumbs up/down on Teams answers are audited. `GET /v1/teams/{team}/feedback?days=30` (managers) counts them and groups negative ratings by intent.
+- **Proactive Teams messages.** New high-severity risks are sent at most once a week each. Every Monday from 08:00 UTC, the bot posts a weekly digest (dates, top risks, suggested actions, forecast accuracy, feedback) to the conversations that use it. The sync worker publishes `alerts.deliver` and `digest.deliver`, and the bot consumes the `teams-delivery` subscription.
+- **Skill evidence** is refreshed from completed Jira work on every sync, and **write-back** still needs explicit approval per action.
+- **Nightly evals** (`.github/workflows/evals.yml`) run the golden and scripted-model suites, plus live model comparisons when the `evals` GitHub environment sets `LLM_ENDPOINT`, `LLM_ROUTER_MODEL`, `LLM_SPECIALIST_MODEL` and optionally `EVAL_MODELS`. Reports are kept as workflow artifacts.
+
 ---
 
 # 19. Suggested next implementation milestones

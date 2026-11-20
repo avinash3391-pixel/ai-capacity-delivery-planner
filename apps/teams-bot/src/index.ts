@@ -1,11 +1,11 @@
 import '@planner/platform/load-env';
 import { App, HttpPlugin } from '@microsoft/teams.apps';
 import { createPlanningDatasetProvider } from '@planner/connectors';
-import { createDataPlatform } from '@planner/data';
+import { createDataPlatform, type AlertDelivery, type WeeklyDigest } from '@planner/data';
 import { CapacityPlannerAgent, createCheckpointer, type Role } from '@planner/intelligence';
 import { DEFAULT_EPIC_ID } from '@planner/planning';
-import { loadConfig } from '@planner/platform';
-import { answerCard, approvalCard, asAttachment } from './cards.js';
+import { loadConfig, log } from '@planner/platform';
+import { alertCard, answerCard, approvalCard, asAttachment, digestCard } from './cards.js';
 import { principalForTeamsUser } from './identity.js';
 
 const config = loadConfig();
@@ -100,4 +100,26 @@ app.on('card.action', async ({ activity, send }) => {
 app.start(config.port).catch((error) => {
   console.error('Failed to start AI Capacity & Delivery Planner:', error);
   process.exitCode = 1;
+});
+
+// Proactive messages: alerts and the weekly digest from the sync worker go to every conversation that used the bot.
+await platform.bus.subscribe('teams-delivery', async (message) => {
+  if (message.teamId !== teamId) return;
+  const card =
+    message.topic === 'alerts.deliver'
+      ? alertCard(
+          config.planning.teamName ?? teamId,
+          (message.payload as unknown as AlertDelivery).alerts,
+          config.api.dashboardUrl
+        )
+      : digestCard(message.payload as unknown as WeeklyDigest, config.api.dashboardUrl);
+  const conversations = (await platform.cache.get<string[]>(`teams:conversations:${teamId}`)) ?? [];
+  for (const conversationId of conversations) {
+    try {
+      await app.send(conversationId, { type: 'message', attachments: [asAttachment(card)] });
+    } catch (error) {
+      // One removed or blocked conversation must not stop delivery to the others.
+      log('warn', 'proactive delivery failed', { topic: message.topic, error });
+    }
+  }
 });

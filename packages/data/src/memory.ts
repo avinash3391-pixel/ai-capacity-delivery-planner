@@ -8,7 +8,10 @@ import type {
   Cache,
   DataPlatform,
   DatasetStore,
+  DeliveryOutcome,
+  ForecastPrediction,
   IdempotencyStore,
+  LearningStore,
   MessageBus,
   Outbox,
   OutboxEntry,
@@ -182,12 +185,51 @@ export class MemoryBlobStore implements BlobStore {
   }
 }
 
+export class MemoryLearningStore implements LearningStore {
+  readonly predictionLog: ForecastPrediction[] = [];
+  readonly outcomeLog: DeliveryOutcome[] = [];
+
+  async recordPrediction(prediction: ForecastPrediction) {
+    const duplicate = this.predictionLog.some(
+      (entry) =>
+        entry.teamId === prediction.teamId &&
+        entry.epicId === prediction.epicId &&
+        entry.inputHash === prediction.inputHash &&
+        entry.engineVersion === prediction.engineVersion
+    );
+    if (duplicate) return false;
+    this.predictionLog.push(structuredClone(prediction));
+    return true;
+  }
+
+  async recordOutcome(outcome: DeliveryOutcome) {
+    if (this.outcomeLog.some((entry) => entry.teamId === outcome.teamId && entry.epicId === outcome.epicId)) {
+      return false;
+    }
+    this.outcomeLog.push(structuredClone(outcome));
+    return true;
+  }
+
+  async predictions(teamId: string, epicId?: string) {
+    return structuredClone(
+      this.predictionLog
+        .filter((entry) => entry.teamId === teamId && (!epicId || entry.epicId === epicId))
+        .sort((left, right) => left.asOfDate.localeCompare(right.asOfDate))
+    );
+  }
+
+  async outcomes(teamId: string) {
+    return structuredClone(this.outcomeLog.filter((entry) => entry.teamId === teamId));
+  }
+}
+
 /** All-in-one local mode and tests: every port in process memory. */
 export function createMemoryDataPlatform(clock: Clock = Date.now): DataPlatform {
   return {
     kind: 'memory',
     datasets: new MemoryDatasetStore(),
     audit: new MemoryAuditLog(),
+    learning: new MemoryLearningStore(),
     outbox: new MemoryOutbox(),
     bus: new MemoryMessageBus(),
     cache: new MemoryCache(clock),

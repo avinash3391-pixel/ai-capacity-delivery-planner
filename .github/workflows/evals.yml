@@ -1,0 +1,48 @@
+name: Nightly evals
+
+# Golden and scripted-model suites every night; live model comparison when the evals environment sets LLM_ENDPOINT.
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  evals:
+    name: Planner evaluations
+    runs-on: ubuntu-latest
+    environment: evals
+    env:
+      LLM_ENABLED: ${{ vars.LLM_ENDPOINT && 'true' || 'false' }}
+      LLM_ENDPOINT: ${{ vars.LLM_ENDPOINT }}
+      LLM_ROUTER_MODEL: ${{ vars.LLM_ROUTER_MODEL }}
+      LLM_SPECIALIST_MODEL: ${{ vars.LLM_SPECIALIST_MODEL }}
+      EVAL_MODELS: ${{ vars.EVAL_MODELS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Live runs use the evals identity (Cognitive Services OpenAI User on the AI Foundry account).
+      - uses: azure/login@v2
+        if: vars.LLM_ENDPOINT != ''
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Run evaluations
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run eval -- --live 2>&1 | tee eval-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report-${{ github.run_id }}
+          path: eval-report.txt
+          retention-days: 90

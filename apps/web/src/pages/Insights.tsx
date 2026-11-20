@@ -55,6 +55,7 @@ export function ForecastPage() {
     runs: number;
     backtest: { points: number; coverageP85: number };
   }>('forecast');
+  const calibration = useTeamQuery<{ report: CalibrationSummary }>('calibration');
   return (
     <section aria-labelledby="forecast-title">
       <Title2 as="h1" id="forecast-title">
@@ -84,8 +85,43 @@ export function ForecastPage() {
           )
         }
       </Loadable>
+      <h2>Forecast accuracy so far</h2>
+      <Loadable query={calibration}>{(data) => <p>{accuracySentence(data.report)}</p>}</Loadable>
     </section>
   );
+}
+
+interface CalibrationSummary {
+  status: 'NO_OUTCOMES' | 'INSUFFICIENT_HISTORY' | 'WELL_CALIBRATED' | 'OPTIMISTIC' | 'PESSIMISTIC';
+  predictions: number;
+  minimumPredictions: number;
+  meanAbsoluteErrorDays?: number;
+  biasDays?: number;
+  p85Coverage?: number;
+}
+
+export function accuracySentence(report: CalibrationSummary): string {
+  if (report.status === 'NO_OUTCOMES') return 'No completed epics yet, so past forecasts cannot be checked.';
+  const miss = `On average forecasts missed by ${report.meanAbsoluteErrorDays ?? 0} days`;
+  const direction =
+    (report.biasDays ?? 0) > 0
+      ? ' (work finished later than forecast)'
+      : (report.biasDays ?? 0) < 0
+        ? ' (work finished earlier)'
+        : '';
+  if (report.status === 'INSUFFICIENT_HISTORY') {
+    return `${report.predictions} past forecasts checked; at least ${report.minimumPredictions} are needed before judging accuracy. ${miss}${direction}.`;
+  }
+  const coverage =
+    report.p85Coverage === undefined
+      ? ''
+      : ` ${Math.round(report.p85Coverage * 100)}% finished by their cautious date.`;
+  const verdict = {
+    WELL_CALIBRATED: 'Forecasts have matched delivery well.',
+    OPTIMISTIC: 'Forecasts have been too early; allow extra time.',
+    PESSIMISTIC: 'Forecasts have been conservative.'
+  }[report.status];
+  return `${verdict} Of ${report.predictions} past forecasts,${coverage} ${miss}${direction}.`;
 }
 
 export function KnowledgePage() {

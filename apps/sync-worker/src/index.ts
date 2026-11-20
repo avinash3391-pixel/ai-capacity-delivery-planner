@@ -1,12 +1,6 @@
 import '@planner/platform/load-env';
 import { createPlanningDatasetProvider } from '@planner/connectors';
-import {
-  createDataPlatform,
-  dispatchOutbox,
-  exportAuditDay,
-  plannerSubscriptions,
-  type PlannerSubscription
-} from '@planner/data';
+import { createDataPlatform, dispatchOutbox, exportAuditDay, workerSubscriptions } from '@planner/data';
 import { createKnowledgeRuntime } from '@planner/knowledge';
 import { DEFAULT_EPIC_ID } from '@planner/planning';
 import { loadConfig, log } from '@planner/platform';
@@ -37,9 +31,7 @@ const exportYesterdaysAudit = async () => {
 };
 
 const unsubscribes = await Promise.all(
-  (Object.keys(plannerSubscriptions) as PlannerSubscription[]).map((subscription) =>
-    platform.bus.subscribe(subscription, worker.handle)
-  )
+  workerSubscriptions.map((subscription) => platform.bus.subscribe(subscription, worker.handle))
 );
 const timers = [
   setInterval(safely('reconcile', worker.reconcile), config.sync.intervalSeconds * 1000),
@@ -49,6 +41,11 @@ const timers = [
   ),
   // Hourly check; each day file is written once.
   setInterval(safely('audit export', exportYesterdaysAudit), 60 * 60 * 1000),
+  // Hourly check; the digest goes out once per ISO week from Monday 08:00 UTC.
+  setInterval(
+    safely('weekly digest', () => worker.weeklyDigest()),
+    60 * 60 * 1000
+  ),
   ...(knowledge
     ? [
         setInterval(
