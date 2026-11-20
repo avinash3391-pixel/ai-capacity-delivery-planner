@@ -8,7 +8,7 @@ import { NoopResponseReviewer, reviewWithTimeout, type ResponseReviewer } from '
 const canonicalFacts = [
   '**Decision: AT RISK**',
   'Requested delivery date: Nov 30, 2026 (2026-11-30)',
-  '640 h gross - 120 h unavailable - 238 h committed = 282 h available',
+  '640 h gross - 40 h leave - 75 h recurring overhead - 40 h other assigned work = 485 h available',
   'Risk on PDS-117632 with Resource B',
   'Planning risk index: 53/100'
 ].join('\n');
@@ -21,7 +21,7 @@ describe('pre-answer intelligence layer', () => {
   });
 
   it('rejects changed dates and hours', () => {
-    const candidate = canonicalFacts.replace('2026-11-30', '2026-12-01').replace('282 h available', '300 h available');
+    const candidate = canonicalFacts.replace('2026-11-30', '2026-12-01').replace('485 h available', '500 h available');
 
     expect(validateGroundedResponse(canonicalFacts, candidate)).toEqual(
       expect.arrayContaining([

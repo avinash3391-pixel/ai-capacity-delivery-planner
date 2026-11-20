@@ -15,8 +15,10 @@ export interface ValidationIssue {
     | 'TARGET_OUTSIDE_PLANNING_WINDOW'
     | 'DATE_LEVEL_CAPACITY_REQUIRED'
     | 'MISSING_DEPENDENCY'
+    | 'MISSING_DEPENDENCY_FORECAST'
     | 'MISSING_WORK_ITEM'
     | 'INCONSISTENT_EPIC_EFFORT'
+    | 'INVALID_REFERENCE'
     | 'UNSUPPORTED_FORECAST';
   severity: ValidationSeverity;
   message: string;
@@ -46,7 +48,14 @@ export interface CapacityEvidence {
   availableHours: number;
   requiredHours: number;
   gapHours: number;
+  skillShortfallHours: number;
   formula: string;
+}
+
+export interface ScheduleEvidence {
+  earliestCompletionDate?: string;
+  criticalPath: string[];
+  meetsTarget: boolean;
 }
 
 export interface SourceEvidence {
@@ -61,8 +70,10 @@ export interface AssessmentEvidence {
   plan: DeliveryPlan;
   dates: DateEvidence;
   capacity: CapacityEvidence;
+  schedule: ScheduleEvidence;
   issues: ValidationIssue[];
   sources: SourceEvidence[];
+  assumptions: string[];
   limitations: string[];
 }
 

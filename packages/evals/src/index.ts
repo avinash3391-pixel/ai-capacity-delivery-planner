@@ -7,7 +7,7 @@ import { z } from 'zod';
 export const goldenCaseSchema = z.object({
   id: z.string().min(1),
   category: z.enum(['delivery', 'forecast', 'skills', 'capacity', 'work', 'leave', 'recovery', 'help', 'safety']),
-  scenario: z.enum(['baseline', 'enriched']).default('baseline'),
+  scenario: z.enum(['baseline', 'enriched', 'not-feasible', 'degraded']).default('baseline'),
   question: z.string().min(1),
   expectedIntent: z.string().optional(),
   mustContain: z.array(z.string()).default([]),

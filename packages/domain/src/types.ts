@@ -1,91 +1,69 @@
-export type Priority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-export type WorkStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE';
-export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT';
+import type { z } from 'zod';
+import type * as schemas from './schemas.js';
 
-export interface SkillProfile {
-  name: string;
-  level: SkillLevel;
-  yearsExperience: number;
-  source: 'WORKDAY' | 'PROJECT_HISTORY' | 'JIRA_HISTORY' | 'MANAGER_VALIDATED' | 'SELF_DECLARED';
-}
+export type Priority = z.infer<typeof schemas.prioritySchema>;
+export type WorkStatus = z.infer<typeof schemas.workStatusSchema>;
+export type SkillLevel = z.infer<typeof schemas.skillLevelSchema>;
+export type SkillSource = z.infer<typeof schemas.skillSourceSchema>;
+export type SourceMetadata = z.infer<typeof schemas.sourceMetadataSchema>;
+export type SkillProfile = z.infer<typeof schemas.skillProfileSchema>;
+export type LeavePeriod = z.infer<typeof schemas.leavePeriodSchema>;
+export type Commitment = z.infer<typeof schemas.commitmentSchema>;
+export type Employee = z.infer<typeof schemas.employeeSchema>;
+export type Holiday = z.infer<typeof schemas.holidaySchema>;
+export type WorkItem = z.infer<typeof schemas.workItemSchema>;
+export type Dependency = z.infer<typeof schemas.dependencySchema>;
+export type PortfolioItem = z.infer<typeof schemas.portfolioItemSchema>;
+export type PlanningWindow = z.infer<typeof schemas.planningWindowSchema>;
+export type Sprint = z.infer<typeof schemas.sprintSchema>;
+export type CompletedWorkRecord = z.infer<typeof schemas.completedWorkRecordSchema>;
+export type PlanningDataset = z.infer<typeof schemas.planningDatasetSchema>;
+export type ScenarioOperation = z.infer<typeof schemas.scenarioOperationSchema>;
+export type ScenarioOperationInput = z.input<typeof schemas.scenarioOperationSchema>;
+export type Scenario = z.infer<typeof schemas.scenarioSchema>;
 
-export interface Employee {
-  id: string;
-  name: string;
-  teamId: string;
-  role: string;
-  skills: SkillProfile[];
-  capacityHours: number;
-  unavailableHours: number;
-  committedHours: number;
-  leavePeriods?: LeavePeriod[];
-}
-
-export interface LeavePeriod {
+export interface AssessmentWindow {
   startDate: string;
   endDate: string;
+  workingDays: number;
+  hoursPerWorkday: number;
 }
 
-export interface WorkItem {
-  id: string;
-  title: string;
-  description?: string;
-  type: 'INITIATIVE' | 'EPIC' | 'STORY' | 'TASK' | 'BUG';
-  priority: Priority;
-  estimateHours: number;
-  remainingHours: number;
-  requiredSkills: string[];
-  assignedEmployeeId?: string;
-  assigneeName?: string;
-  parentWorkItemId?: string;
-  sprintName?: string;
-  isCarryOver?: boolean;
-  targetDate: string;
-  status: WorkStatus;
-  dependencyIds: string[];
+export interface PersonCapacity {
+  employeeId: string;
+  employeeName: string;
+  role: string;
+  mode: 'CALENDAR' | 'AGGREGATE';
+  workingDays: number;
+  grossHours: number;
+  holidayHours: number;
+  leaveHours: number;
+  overheadHours: number;
+  commitmentHours: number;
+  otherAssignedHours: number;
+  epicAssignedHours: number;
+  netCapacityHours: number;
+  availableForEpicHours: number;
+  overallocatedHours: number;
 }
 
-export interface Dependency {
-  id: string;
-  name: string;
-  ownerTeam: string;
-  requiredDate: string;
-  forecastDate: string;
-  status: 'ON_TRACK' | 'AT_RISK' | 'LATE' | 'DONE';
-}
-
-export interface PortfolioItem {
-  id: string;
-  name: string;
-  priority?: Priority;
-  jiraIssueId?: string;
-  targetDate?: string;
-}
-
-export interface PlanningDataset {
-  teamId: string;
-  teamName: string;
-  currentSprintName?: string;
-  asOfDate?: string;
-  planningWindow?: {
-    startDate: string;
-    endDate: string;
-    hoursPerWorkday: number;
-    workdaysPerWeek: number;
-    capacityGranularity: 'AGGREGATE' | 'DAILY' | 'WEEKLY';
+export interface TeamCapacity {
+  epicId: string;
+  window: AssessmentWindow;
+  people: PersonCapacity[];
+  totals: {
+    grossHours: number;
+    holidayHours: number;
+    leaveHours: number;
+    overheadHours: number;
+    commitmentHours: number;
+    otherAssignedHours: number;
+    netCapacityHours: number;
+    availableForEpicHours: number;
   };
-  sourceTimestamps?: {
-    jira?: string;
-    workday?: string;
-    aha?: string;
-    mock?: string;
-  };
-  employees: Employee[];
-  workItems: WorkItem[];
-  dependencies: Dependency[];
-  portfolioItems?: PortfolioItem[];
-  leaveScheduleAvailable?: boolean;
-  dataSource?: 'MOCK' | 'REAL';
+  demandHours: number;
+  pooledGapHours: number;
+  assumptions: string[];
 }
 
 export interface CapacitySummary {
@@ -97,40 +75,146 @@ export interface CapacitySummary {
   capacityGapHours: number;
 }
 
+export interface WorkAllocation {
+  workItemId: string;
+  demandHours: number;
+  allocations: { employeeId: string; employeeName: string; hours: number; isAssignee: boolean }[];
+  unallocatedHours: number;
+  qualifiedEmployeeIds: string[];
+}
+
+export interface SkillGroupFeasibility {
+  key: string;
+  skills: string[];
+  demandHours: number;
+  allocatedHours: number;
+  shortfallHours: number;
+  workItemIds: string[];
+  qualifiedPeople: { employeeId: string; employeeName: string; supplyHours: number; allocatedHours: number }[];
+}
+
+export interface SkillFeasibility {
+  minimumProficiency: SkillLevel;
+  demandHours: number;
+  allocatedHours: number;
+  shortfallHours: number;
+  groups: SkillGroupFeasibility[];
+  items: WorkAllocation[];
+  unusedCapacity: { employeeId: string; employeeName: string; hours: number; skills: string[] }[];
+}
+
+export interface ScheduledWorkItem {
+  workItemId: string;
+  employeeId?: string;
+  employeeName?: string;
+  isEpicWork: boolean;
+  priority: Priority;
+  targetDate: string;
+  earliestStartDate: string;
+  startDate?: string;
+  finishDate?: string;
+  scheduledHours: number;
+  unscheduledHours: number;
+  waitingOn: string[];
+  isLate: boolean;
+}
+
+export interface DeliverySchedule {
+  startDate: string;
+  horizonEndDate: string;
+  completionDate?: string;
+  isComplete: boolean;
+  items: ScheduledWorkItem[];
+  criticalPath: string[];
+  assumptions: string[];
+}
+
 export interface SkillCandidate {
   employeeId: string;
   employeeName: string;
   skill: string;
   level: SkillLevel;
   yearsExperience: number;
+  source: SkillSource;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  qualifies: boolean;
   availableHours: number;
   currentPriority?: Priority;
   currentWorkItemId?: string;
+  reasons: string[];
 }
 
+export type RiskCode =
+  | 'CAPACITY_GAP'
+  | 'SKILL_CAPACITY_GAP'
+  | 'SKILL_GAP'
+  | 'SINGLE_POINT_OF_FAILURE'
+  | 'OVERALLOCATION'
+  | 'HIGH_UTILIZATION'
+  | 'DEPENDENCY_LATE'
+  | 'BLOCKED_WORK'
+  | 'OVERDUE_WORK'
+  | 'MISSING_ESTIMATE'
+  | 'AGING_WORK'
+  | 'REPEATED_CARRY_OVER'
+  | 'SCOPE_CREEP'
+  | 'LEAVE_CONFLICT'
+  | 'ASSIGNEE_SKILL_MISMATCH'
+  | 'MEETING_OVERLOAD'
+  | 'SCHEDULE_SLIP'
+  | 'DATA_QUALITY';
+
 export interface Risk {
-  code: 'CAPACITY_GAP' | 'SKILL_GAP' | 'DEPENDENCY_LATE' | 'SINGLE_POINT_OF_FAILURE' | 'DATA_QUALITY';
+  code: RiskCode;
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
   message: string;
   workItemId?: string;
   dependencyId?: string;
+  workItemIds?: string[];
+  employeeIds?: string[];
 }
 
-export interface DeliveryPlan {
-  teamName: string;
-  targetDate: string;
-  healthScore: number;
-  health: 'ON_TRACK' | 'WATCH' | 'AT_RISK';
-  capacity: CapacitySummary;
-  risks: Risk[];
-  recommendations: Recommendation[];
+export interface RecommendationEffect {
+  shortfallBeforeHours: number;
+  shortfallAfterHours: number;
+  highRisksBefore: number;
+  highRisksAfter: number;
+  completionBefore?: string;
+  completionAfter?: string;
 }
 
 export interface Recommendation {
   id: string;
-  type: 'RESOURCE_SWAP' | 'SCOPE_CHANGE' | 'DEPENDENCY_ACTION' | 'DATE_CHANGE';
+  type: 'RESOURCE_SWAP' | 'SCOPE_CHANGE' | 'DEPENDENCY_ACTION' | 'DATE_CHANGE' | 'ADD_CAPACITY' | 'SKILL_DEVELOPMENT';
   title: string;
   rationale: string;
   impact: string;
-  scoreDelta: number;
+  tradeOff: string;
+  operations: ScenarioOperation[];
+  effect?: RecommendationEffect;
+  evidence: string[];
+}
+
+export interface RecoveryPlan {
+  recommendationIds: string[];
+  operations: ScenarioOperation[];
+  effect: RecommendationEffect;
+  resolvesShortfall: boolean;
+  meetsTarget: boolean;
+}
+
+export interface DeliveryPlan {
+  teamName: string;
+  epicId: string;
+  targetDate: string;
+  window: AssessmentWindow;
+  healthScore: number;
+  health: 'ON_TRACK' | 'WATCH' | 'AT_RISK';
+  capacity: CapacitySummary;
+  teamCapacity: TeamCapacity;
+  feasibility: SkillFeasibility;
+  schedule?: DeliverySchedule;
+  risks: Risk[];
+  recommendations: Recommendation[];
+  recoveryPlan?: RecoveryPlan;
 }

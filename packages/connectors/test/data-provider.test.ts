@@ -8,7 +8,25 @@ describe('MockPlanningDatasetProvider', () => {
 
     expect(dataset.teamName).toBe('Team Phoenix');
     expect(dataset.employees).toHaveLength(4);
-    expect(dataset.workItems.find((item) => item.id === 'PDS-117632')?.remainingHours).toBe(285);
+    expect(dataset.workItems.find((item) => item.id === 'PDS-117632')?.remainingHours).toBe(301);
+  });
+
+  it('supports the skill-crunch and degraded scenarios and rejects unknown names', async () => {
+    await expect(new MockPlanningDatasetProvider('not feasible').getDataset()).resolves.toMatchObject({
+      teamName: 'Team Phoenix - Skill Crunch Demo'
+    });
+    await expect(new MockPlanningDatasetProvider('DEGRADED').getDataset()).resolves.toMatchObject({
+      teamName: 'Team Phoenix - Degraded Data Demo'
+    });
+    await expect(new MockPlanningDatasetProvider('nope').getDataset()).rejects.toThrow('Unknown mock scenario');
+  });
+
+  it('returns isolated copies', async () => {
+    const provider = new MockPlanningDatasetProvider();
+    const first = await provider.getDataset();
+    first.employees.pop();
+
+    expect((await provider.getDataset()).employees).toHaveLength(4);
   });
 
   it('provides an isolated enriched scenario on demand', async () => {

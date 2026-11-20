@@ -1,5 +1,5 @@
 import type { PlanningDataset } from '@planner/domain';
-import { enrichedMockPlanningDataset, mockPlanningDataset } from '@planner/fixtures';
+import { mockPlanningDatasets, type MockScenarioName } from '@planner/fixtures';
 import { loadConfig } from '@planner/platform';
 import { AhaProvider, JiraProvider, WorkdayProvider } from './real-connectors.js';
 
@@ -11,7 +11,12 @@ export class MockPlanningDatasetProvider implements PlanningDatasetProvider {
   constructor(private readonly scenario = 'baseline') {}
 
   async getDataset(): Promise<PlanningDataset> {
-    const dataset = this.scenario.toLowerCase() === 'enriched' ? enrichedMockPlanningDataset : mockPlanningDataset;
+    const scenario = this.scenario.trim().toLowerCase().replace(/[ _]+/g, '-') as MockScenarioName;
+    const dataset = mockPlanningDatasets[scenario];
+    if (!dataset) {
+      const supported = Object.keys(mockPlanningDatasets).join(', ');
+      throw new Error(`Unknown mock scenario "${this.scenario}". Supported scenarios: ${supported}.`);
+    }
     return structuredClone(dataset);
   }
 }

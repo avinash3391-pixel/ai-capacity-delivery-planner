@@ -1,12 +1,15 @@
 import type {
   AssessmentEvidence,
   AssessmentVerdict,
+  DeliveryPlan,
+  PlanningDataset,
   SourceEvidence,
   ValidatedAssessment,
-  ValidationIssue,
-  DeliveryPlan,
-  PlanningDataset
+  ValidationIssue
 } from '@planner/domain';
+import { capacityEquation } from './capacity.js';
+import { formatHours, formatShortDate, isIsoDate } from './dates.js';
+import { validateDatasetReferences } from './dataset-validation.js';
 
 const SOURCE_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -28,6 +31,7 @@ export function validateDeliveryAssessment(
   const asOfDate = dataset.asOfDate;
   const planningWindow = dataset.planningWindow;
   const requestKind = options.requestKind ?? 'TARGET_DATE';
+  const aggregate = planningWindow?.capacityGranularity === 'AGGREGATE';
 
   if (!epic) {
     issues.push({
@@ -63,13 +67,15 @@ export function validateDeliveryAssessment(
     });
   }
 
-  const isConfiguredTargetStale = Boolean(asOfDate && configuredTargetDate && configuredTargetDate < asOfDate);
+  const isConfiguredTargetStale = Boolean(
+    asOfDate && isIsoDate(configuredTargetDate) && configuredTargetDate < asOfDate
+  );
   const isRequestedTargetStale = Boolean(asOfDate && requestedTargetDate && requestedTargetDate < asOfDate);
 
   if (isConfiguredTargetStale) {
     issues.push({
       code: 'STALE_CONFIGURED_TARGET',
-      severity: requestedTargetDate ? 'WARNING' : 'ERROR',
+      severity: requestedTargetDate || requestKind === 'DELIVERY_FORECAST' ? 'WARNING' : 'ERROR',
       message: `Configured epic target ${configuredTargetDate} is before the data as-of date ${asOfDate}.`,
       source: epicId
     });
@@ -83,15 +89,18 @@ export function validateDeliveryAssessment(
     });
   }
 
-  const assessedTarget = requestedTargetDate ?? configuredTargetDate;
-  if (planningWindow && assessedTarget) {
-    if (assessedTarget < planningWindow.startDate || assessedTarget > planningWindow.endDate) {
+  const assessedTarget =
+    requestKind === 'DELIVERY_FORECAST' ? undefined : (requestedTargetDate ?? configuredTargetDate);
+  if (planningWindow && isIsoDate(assessedTarget) && !isRequestedTargetStale) {
+    if (assessedTarget > planningWindow.endDate) {
       issues.push({
         code: 'TARGET_OUTSIDE_PLANNING_WINDOW',
-        severity: 'ERROR',
-        message: `${assessedTarget} is outside the configured capacity window ${planningWindow.startDate} to ${planningWindow.endDate}.`
+        severity: aggregate ? 'ERROR' : 'WARNING',
+        message: aggregate
+          ? `${assessedTarget} is outside the configured capacity window ${planningWindow.startDate} to ${planningWindow.endDate}.`
+          : `${assessedTarget} is after the ${planningWindow.endDate} planning window end; later capacity assumes no further recorded leave or commitments.`
       });
-    } else if (planningWindow.capacityGranularity === 'AGGREGATE' && assessedTarget < planningWindow.endDate) {
+    } else if (aggregate && assessedTarget < planningWindow.endDate) {
       issues.push({
         code: 'DATE_LEVEL_CAPACITY_REQUIRED',
         severity: 'ERROR',
@@ -112,41 +121,61 @@ export function validateDeliveryAssessment(
       }
     }
 
-    const childItems = dataset.workItems.filter((item) => item.parentWorkItemId === epic.id);
-    const childRemainingHours = childItems.reduce((sum, item) => sum + item.remainingHours, 0);
+    const childItems = dataset.workItems.filter(
+      (item) => item.parentWorkItemId === epic.id && item.status !== 'DONE' && !item.deferredTo
+    );
+    const relevantDependencyIds = new Set([...epic.dependencyIds, ...childItems.flatMap((item) => item.dependencyIds)]);
+    for (const dependency of dataset.dependencies) {
+      if (!relevantDependencyIds.has(dependency.id) || dependency.status === 'DONE') continue;
+      if (!isIsoDate(dependency.forecastDate)) {
+        issues.push({
+          code: 'MISSING_DEPENDENCY_FORECAST',
+          severity: 'ERROR',
+          message: `${dependency.name} (${dependency.ownerTeam}) has no forecast date, so work that depends on it cannot be scheduled.`,
+          source: dependency.id
+        });
+      }
+    }
+    const childRemainingHours = Math.round(childItems.reduce((sum, item) => sum + item.remainingHours, 0) * 10) / 10;
     if (childItems.length > 0 && childRemainingHours !== epic.remainingHours) {
       issues.push({
         code: 'INCONSISTENT_EPIC_EFFORT',
         severity: 'ERROR',
-        message: `${epic.id} reports ${epic.remainingHours} h remaining, but linked child work totals ${childRemainingHours} h.`,
+        message: `${epic.id} reports ${epic.remainingHours} h remaining, but its open child work totals ${childRemainingHours} h.`,
         source: epic.id
       });
     }
   }
 
+  for (const message of validateDatasetReferences(dataset)) {
+    issues.push({ code: 'INVALID_REFERENCE', severity: 'WARNING', message });
+  }
+
   if (requestKind === 'DELIVERY_FORECAST') {
-    issues.push({
-      code: 'UNSUPPORTED_FORECAST',
-      severity: 'ERROR',
-      message:
-        'An earliest delivery date cannot be calculated from the current aggregate snapshot without dated capacity, dependency, and working-calendar data.'
-    });
+    if (aggregate) {
+      issues.push({
+        code: 'UNSUPPORTED_FORECAST',
+        severity: 'ERROR',
+        message:
+          'An earliest delivery date cannot be calculated from aggregate capacity; daily or weekly availability, dependency forecasts, and a working calendar are required.'
+      });
+    } else if (!plan.schedule?.completionDate) {
+      issues.push({
+        code: 'UNSUPPORTED_FORECAST',
+        severity: 'ERROR',
+        message:
+          'The schedule cannot reach completion: some epic work has no qualified person or depends on a dependency without a forecast date.'
+      });
+    }
   }
 
   const sources = buildSourceEvidence(dataset, asOfDate, issues);
-  const capacity: AssessmentEvidence['capacity'] = {
-    scope: 'TEAM_PLANNING_WINDOW',
-    teamName: dataset.teamName,
-    periodStart: planningWindow?.startDate,
-    periodEnd: planningWindow?.endDate,
-    grossHours: plan.capacity.totalCapacityHours,
-    unavailableHours: plan.capacity.unavailableHours,
-    committedHours: plan.capacity.committedHours,
-    availableHours: plan.capacity.availableHours,
-    requiredHours: plan.capacity.requiredHours,
-    gapHours: plan.capacity.capacityGapHours,
-    formula: `${plan.capacity.totalCapacityHours} h gross - ${plan.capacity.unavailableHours} h unavailable - ${plan.capacity.committedHours} h committed = ${plan.capacity.availableHours} h available`
-  };
+  const summary = plan.capacity;
+  const completion = plan.schedule?.completionDate;
+  const meetsTarget =
+    plan.feasibility.shortfallHours === 0 &&
+    completion !== undefined &&
+    (plan.targetDate === 'unknown' || completion <= plan.targetDate);
 
   const evidence: AssessmentEvidence = {
     epicId,
@@ -157,24 +186,44 @@ export function validateDeliveryAssessment(
       requestedTargetDate,
       configuredTargetDate,
       planningWindow: planningWindow
-        ? {
-            startDate: planningWindow.startDate,
-            endDate: planningWindow.endDate
-          }
+        ? { startDate: planningWindow.startDate, endDate: planningWindow.endDate }
         : undefined,
       isConfiguredTargetStale,
       isRequestedTargetStale
     },
-    capacity,
+    capacity: {
+      scope: 'TEAM_PLANNING_WINDOW',
+      teamName: dataset.teamName,
+      periodStart: plan.window.startDate,
+      periodEnd: plan.window.endDate,
+      grossHours: summary.totalCapacityHours,
+      unavailableHours: summary.unavailableHours,
+      committedHours: summary.committedHours,
+      availableHours: summary.availableHours,
+      requiredHours: summary.requiredHours,
+      gapHours: summary.capacityGapHours,
+      skillShortfallHours: plan.feasibility.shortfallHours,
+      formula: capacityEquation(plan.teamCapacity)
+    },
+    schedule: {
+      earliestCompletionDate: completion,
+      criticalPath: plan.schedule?.criticalPath ?? [],
+      meetsTarget
+    },
     issues,
     sources,
+    assumptions: [...plan.teamCapacity.assumptions, ...(plan.schedule?.assumptions ?? [])],
     limitations: buildLimitations(requestKind, planningWindow, requestedTargetDate)
   };
 
-  const verdict = chooseVerdict(plan, issues);
+  const verdict = chooseVerdict(plan, issues, meetsTarget);
+  const reason = verdictReason(verdict, plan, issues, meetsTarget);
   return {
     verdict,
-    reason: verdictReason(verdict, plan, issues),
+    reason:
+      requestKind === 'DELIVERY_FORECAST' && verdict !== 'NOT_ENOUGH_DATA' && completion
+        ? `Earliest calculable completion: ${formatShortDate(completion)} (${completion}). ${reason}`
+        : reason,
     evidence
   };
 }
@@ -185,52 +234,84 @@ function buildSourceEvidence(
   issues: ValidationIssue[]
 ): SourceEvidence[] {
   const labels = dataset.dataSource === 'REAL' ? (['JIRA', 'WORKDAY', 'AHA'] as const) : (['MOCK'] as const);
-  return labels.map((source) => {
-    const key = source.toLowerCase() as 'jira' | 'workday' | 'aha' | 'mock';
-    const refreshedAt = dataset.sourceTimestamps?.[key];
-    const freshness = sourceFreshness(refreshedAt, asOfDate);
-
-    if (freshness === 'STALE') {
-      issues.push({
-        code: 'STALE_SOURCE_DATA',
-        severity: 'WARNING',
-        message: `${source} data was refreshed more than 24 hours before the assessment as-of date.`,
-        source
-      });
-    }
-
-    return { source, refreshedAt, freshness };
-  });
+  return labels
+    .filter((source) => source !== 'AHA' || dataset.sourceTimestamps?.aha !== undefined)
+    .map((source) => {
+      const key = source.toLowerCase() as 'jira' | 'workday' | 'aha' | 'mock';
+      const refreshedAt = dataset.sourceTimestamps?.[key];
+      const freshness = sourceFreshness(refreshedAt, asOfDate);
+      if (freshness === 'STALE') {
+        issues.push({
+          code: 'STALE_SOURCE_DATA',
+          severity: 'WARNING',
+          message: `${source} data was refreshed more than 24 hours before the assessment as-of date.`,
+          source
+        });
+      }
+      return { source, refreshedAt, freshness };
+    });
 }
 
 function sourceFreshness(timestamp: string | undefined, asOfDate: string | undefined): SourceEvidence['freshness'] {
   if (!timestamp || !asOfDate || !Number.isFinite(Date.parse(timestamp)) || !isIsoDate(asOfDate)) return 'UNKNOWN';
   const asOfTime = Date.parse(`${asOfDate}T23:59:59Z`);
-  const refreshedTime = Date.parse(timestamp);
-  return asOfTime - refreshedTime <= SOURCE_STALE_AFTER_MS ? 'CURRENT' : 'STALE';
+  return asOfTime - Date.parse(timestamp) <= SOURCE_STALE_AFTER_MS ? 'CURRENT' : 'STALE';
 }
 
-function chooseVerdict(plan: DeliveryPlan, issues: ValidationIssue[]): AssessmentVerdict {
+function chooseVerdict(plan: DeliveryPlan, issues: ValidationIssue[], meetsTarget: boolean): AssessmentVerdict {
   if (issues.some((issue) => issue.severity === 'ERROR')) return 'NOT_ENOUGH_DATA';
   if (plan.risks.some((risk) => risk.code === 'SKILL_GAP')) return 'NOT_FEASIBLE';
-  if (plan.capacity.capacityGapHours < -40) return 'NOT_FEASIBLE';
-  if (plan.risks.length > 0 || plan.capacity.capacityGapHours < 0) return 'AT_RISK';
-  return 'FEASIBLE';
+  if (meetsTarget) return plan.risks.some((risk) => risk.severity === 'HIGH') ? 'AT_RISK' : 'FEASIBLE';
+  return plan.recoveryPlan?.meetsTarget ? 'AT_RISK' : 'NOT_FEASIBLE';
 }
 
-function verdictReason(verdict: AssessmentVerdict, plan: DeliveryPlan, issues: ValidationIssue[]): string {
+function verdictReason(
+  verdict: AssessmentVerdict,
+  plan: DeliveryPlan,
+  issues: ValidationIssue[],
+  meetsTarget: boolean
+): string {
   if (verdict === 'NOT_ENOUGH_DATA') {
     return issues.find((issue) => issue.severity === 'ERROR')?.message ?? 'Required planning evidence is unavailable.';
   }
-  if (verdict === 'NOT_FEASIBLE') {
-    return (
-      plan.risks.find((risk) => risk.code === 'SKILL_GAP')?.message ??
-      `The current capacity gap is ${Math.abs(plan.capacity.capacityGapHours)} hours.`
+  const skillGap = plan.risks.find((risk) => risk.code === 'SKILL_GAP');
+  if (skillGap) return skillGap.message;
+
+  const completion = plan.schedule?.completionDate;
+  const target = plan.targetDate === 'unknown' ? undefined : plan.targetDate;
+  const shortGroups = plan.feasibility.groups.filter((group) => group.shortfallHours > 0);
+  const problems: string[] = [];
+  if (completion && target && completion > target) {
+    problems.push(
+      `the earliest calculable completion is ${formatShortDate(completion)}, after the ${formatShortDate(target)} target`
     );
+  } else if (!completion) {
+    problems.push('the remaining work cannot be scheduled to completion');
   }
-  if (verdict === 'AT_RISK')
-    return 'Delivery requires mitigation of the identified capacity, skill, or dependency risks.';
-  return 'The loaded evidence supports delivery within the configured planning window.';
+  if (shortGroups.length) {
+    const listed = shortGroups.slice(0, 3).map((group) => `${formatHours(group.shortfallHours)} for ${group.key}`);
+    const more = shortGroups.length > 3 ? ` and ${shortGroups.length - 3} more skill group(s)` : '';
+    problems.push(`qualified capacity is short by ${listed.join(', ')}${more}`);
+  }
+
+  if (meetsTarget) {
+    const high = plan.risks.filter((risk) => risk.severity === 'HIGH').length;
+    return high
+      ? `The plan meets the target, but ${high} high-severity risk(s) need attention.`
+      : 'The plan meets the target with current staffing, availability, and dependency forecasts.';
+  }
+  const problemText = problems.length
+    ? `Currently ${problems.join(', and ')}.`
+    : 'The current plan does not meet the target.';
+  const recovery = plan.recoveryPlan;
+  if (recovery?.meetsTarget) {
+    const count = recovery.recommendationIds.length;
+    const after = recovery.effect.completionAfter
+      ? ` (completion ${formatShortDate(recovery.effect.completionAfter)})`
+      : '';
+    return `${problemText} ${count === 1 ? 'One recommended action meets' : `${count} recommended actions together meet`} the target${after}.`;
+  }
+  return `${problemText} No evaluated combination of actions meets the target.`;
 }
 
 function buildLimitations(
@@ -238,21 +319,14 @@ function buildLimitations(
   planningWindow: PlanningDataset['planningWindow'],
   requestedTargetDate: string | undefined
 ): string[] {
-  if (requestKind === 'DELIVERY_FORECAST') {
-    return ['Earliest delivery date is not calculated from this aggregate snapshot.'];
+  if (planningWindow?.capacityGranularity === 'AGGREGATE') {
+    if (requestKind === 'DELIVERY_FORECAST')
+      return ['Earliest delivery date is not calculated from aggregate capacity.'];
+    if (requestedTargetDate && requestedTargetDate < planningWindow.endDate) {
+      return [
+        'The capacity is aggregate for the full planning window and is not date-sliced to the requested deadline.'
+      ];
+    }
   }
-  if (
-    planningWindow?.capacityGranularity === 'AGGREGATE' &&
-    requestedTargetDate &&
-    requestedTargetDate < planningWindow.endDate
-  ) {
-    return ['The capacity is aggregate for the full planning window and is not date-sliced to the requested deadline.'];
-  }
-  return [];
-}
-
-function isIsoDate(value: string | undefined): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return ['Completion dates are deterministic projections from recorded data, not delivery probabilities.'];
 }

@@ -7,8 +7,11 @@
     "mustContain": [
       "Decision: AT RISK",
       "Requested delivery date: Dec 17, 2026 (2026-12-17)",
-      "282 h available",
-      "Epic remaining effort: 285 h",
+      "485 h available",
+      "Epic remaining effort: 301 h",
+      "React Native: 112 h needed; Resource B 100 h; 12 h short",
+      "Earliest calculable completion: Dec 21, 2026 (2026-12-21)",
+      "Defer TASK-3 to free Resource B for React Native work",
       "not a delivery probability"
     ]
   },
@@ -18,11 +21,44 @@
     "question": "Can we deliver POFC Mobile by November 30?",
     "expectedIntent": "DELIVERY_PLAN",
     "mustContain": [
-      "Decision: NOT ENOUGH CURRENT DATA",
+      "Decision: NOT FEASIBLE",
       "Requested delivery date: Nov 30, 2026 (2026-11-30)",
-      "daily or weekly allocation"
+      "Assessment period: Nov 20, 2026 (2026-11-20) to Nov 30, 2026 (2026-11-30)"
     ],
     "mustNotContain": ["Decision: AT RISK"]
+  },
+  {
+    "id": "delivery-skill-crunch",
+    "category": "delivery",
+    "scenario": "not-feasible",
+    "question": "Can we deliver POFC Mobile by December 17?",
+    "expectedIntent": "DELIVERY_PLAN",
+    "mustContain": ["Decision: NOT FEASIBLE", "75 h short", "No evaluated combination of actions meets the target"]
+  },
+  {
+    "id": "delivery-dependency-recovery",
+    "category": "delivery",
+    "scenario": "enriched",
+    "question": "Can we deliver POFC Mobile by December 24?",
+    "expectedIntent": "DELIVERY_PLAN",
+    "mustContain": [
+      "Decision: AT RISK",
+      "Escalate Mobile Identity SDK Approval to arrive by Dec 11",
+      "Dec 22, 2026 (2026-12-22)"
+    ]
+  },
+  {
+    "id": "delivery-degraded-data",
+    "category": "delivery",
+    "scenario": "degraded",
+    "question": "Can we deliver POFC Mobile by December 17?",
+    "expectedIntent": "DELIVERY_PLAN",
+    "mustContain": [
+      "Decision: NOT ENOUGH CURRENT DATA",
+      "has no forecast date",
+      "Ask the owning team for a forecast date"
+    ],
+    "mustNotContain": ["Decision: NOT FEASIBLE", "Earliest calculable completion"]
   },
   {
     "id": "delivery-stale-request",
@@ -32,8 +68,16 @@
     "mustContain": ["Decision: NOT ENOUGH CURRENT DATA", "(stale)"]
   },
   {
+    "id": "forecast-from-schedule",
+    "category": "forecast",
+    "question": "When can we deliver the POFC app?",
+    "expectedIntent": "DELIVERY_FORECAST",
+    "mustContain": ["Earliest calculable completion: Dec 21, 2026 (2026-12-21)", "Driven by: TASK-3 -> TASK-4"]
+  },
+  {
     "id": "forecast-not-determinable",
     "category": "forecast",
+    "scenario": "degraded",
     "question": "When can we deliver the POFC app?",
     "expectedIntent": "DELIVERY_FORECAST",
     "mustContain": ["Earliest delivery date", "Not determinable from the current planning data"]
@@ -43,7 +87,7 @@
     "category": "skills",
     "question": "Who has React Native experience?",
     "expectedIntent": "SKILL_SEARCH",
-    "mustContain": ["Resource B", "64 h available", "Validate availability before assigning"]
+    "mustContain": ["Resource B", "100 h unallocated", "suitable for pairing", "Validate availability before assigning"]
   },
   {
     "id": "skill-kubernetes-enriched",
@@ -73,7 +117,11 @@
     "category": "capacity",
     "question": "Show team capacity",
     "expectedIntent": "CAPACITY",
-    "mustContain": ["640 h gross - 120 h unavailable - 238 h committed", "Planning window:"]
+    "mustContain": [
+      "640 h gross - 40 h leave - 75 h recurring overhead - 40 h other assigned work = 485 h available",
+      "Skill-aware shortfall: **12 h**",
+      "Planning window:"
+    ]
   },
   {
     "id": "sprint-bandwidth",

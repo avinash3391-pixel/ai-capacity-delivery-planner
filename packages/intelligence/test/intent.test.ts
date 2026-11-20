@@ -28,8 +28,9 @@ describe('detectIntent', () => {
     const response = await new CapacityPlannerAgent().respond('do we have react native expertise?');
 
     expect(response).toContain('Resource B');
-    expect(response).toContain('64 h available in Nov 20, 2026 (2026-11-20) to Dec 17, 2026 (2026-12-17)');
-    expect(response).toContain('currently assigned to **TASK-3** (LOW priority)');
+    expect(response).toContain('100 h unallocated in Nov 20-Dec 17');
+    expect(response).toContain('currently assigned to TASK-3 (LOW priority)');
+    expect(response).toContain('below the intermediate level counted for delivery');
     expect(response).toContain('Validate availability before assigning');
     expect(response).toContain('Illustrative mock data');
   });
@@ -54,7 +55,9 @@ describe('detectIntent', () => {
 
     expect(response).toContain('alternatives for manager review');
     expect(response).toContain('not automatic or cumulative assignments');
-    expect(response).toContain('64 of 80 h for TASK-4; 16 h still need coverage');
+    expect(response).toContain('Defer TASK-3 to free Resource B for React Native work');
+    expect(response).toContain('Dec 21, 2026 (2026-12-21) -> Dec 17, 2026 (2026-12-17)');
+    expect(response).toContain('Trade-off:');
     expect(response).toContain('Illustrative mock data');
   });
 
@@ -63,30 +66,40 @@ describe('detectIntent', () => {
 
     expect(response).toContain('Decision: AT RISK');
     expect(response).toContain('Requested delivery date: Dec 17, 2026 (2026-12-17)');
-    expect(response).toContain('640 h gross - 120 h unavailable - 238 h committed = 282 h available');
-    expect(response).toContain('285 h');
-    expect(response).toContain('3 h short');
+    expect(response).toContain(
+      '640 h gross - 40 h leave - 75 h recurring overhead - 40 h other assigned work = 485 h available'
+    );
+    expect(response).toContain('Epic remaining effort: 301 h');
+    expect(response).toContain('React Native: 112 h needed; Resource B 100 h; 12 h short');
+    expect(response).toContain('Earliest calculable completion: Dec 21, 2026 (2026-12-21)');
     expect(response).toContain('not a delivery probability');
     expect(response).toContain('Illustrative mock data');
   });
 
-  it('does not reuse aggregate capacity as November 30 availability', async () => {
+  it('assesses an earlier requested date with its own capacity period', async () => {
     const response = await new CapacityPlannerAgent().respond('Can we deliver POFC Mobile by November 30?');
 
-    expect(response).toContain('Decision: NOT ENOUGH CURRENT DATA');
+    expect(response).toContain('Decision: NOT FEASIBLE');
     expect(response).toContain('Requested delivery date: Nov 30, 2026 (2026-11-30)');
     expect(response).toContain('Configured epic target: Dec 17, 2026 (2026-12-17)');
-    expect(response).toContain('daily or weekly allocation data');
-    expect(response).not.toContain('Earliest delivery date: Dec 17');
+    expect(response).toContain('Assessment period: Nov 20, 2026 (2026-11-20) to Nov 30, 2026 (2026-11-30)');
   });
 
-  it('does not turn the configured target into an earliest-delivery forecast', async () => {
+  it('forecasts the earliest delivery date from the schedule', async () => {
     const response = await new CapacityPlannerAgent().respond('when can we be able to deliver the POFC app?');
 
+    expect(response).toContain('Earliest calculable completion: Dec 21, 2026 (2026-12-21)');
+    expect(response).toContain('Driven by: TASK-3 -> TASK-4');
+    expect(response).not.toContain('Decision: NOT ENOUGH CURRENT DATA');
+  });
+
+  it('does not invent a forecast when a dependency date is unknown', async () => {
+    const agent = new CapacityPlannerAgent(new MockPlanningDatasetProvider('degraded'));
+    const response = await agent.respond('when can we be able to deliver the POFC app?');
+
     expect(response).toContain('Decision: NOT ENOUGH CURRENT DATA');
-    expect(response).toContain('Earliest delivery date');
     expect(response).toContain('Not determinable from the current planning data');
-    expect(response).toContain('working calendar');
+    expect(response).toContain('Ask the owning team for a forecast date');
   });
 
   it('recognizes a request to list team members', () => {

@@ -21,7 +21,7 @@ try {
   console.log(`Employees in configured team: ${selectedEmployees.length}`);
   console.log(`Employees with skills: ${selectedEmployees.filter((employee) => employee.skills.length).length}`);
   console.log(
-    `Employees with available capacity: ${selectedEmployees.filter((employee) => employee.capacityHours - employee.unavailableHours - employee.committedHours > 0).length}`
+    `Employees with available capacity: ${selectedEmployees.filter((employee) => (employee.capacityHours ?? 0) - (employee.unavailableHours ?? 0) - (employee.committedHours ?? 0) > 0).length}`
   );
 
   if (configuredTeamId && !selectedEmployees.length) process.exitCode = 2;

@@ -100,7 +100,7 @@ Can we deliver POFC Mobile by December 17, 2026?
 
 **Say:**
 
-> The requested and configured date both resolve to December 17. The sample assessment is at risk: 640 gross hours minus 120 unavailable and 238 committed leaves 282 available against 285 required, a three-hour gap. The 53 out of 100 value is a deterministic planning risk index, not a delivery probability.
+> December 17 is at risk. The team has 485 available hours against 301 required, so pooled capacity looks fine, but only Resource B qualifies for React Native: that skill is 12 hours short, and the earliest calculable completion is December 21. Deferring the low-priority TASK-3 frees Resource B and brings completion back to December 17. The risk index is deterministic, not a delivery probability.
 
 ### 2:34-2:46 — Live Demo: Validate an Earlier Date
 
@@ -112,7 +112,7 @@ Can we deliver POFC Mobile by November 30?
 
 **Say:**
 
-> The agent preserves November 30 as the requested date, compares it with the December 17 configured target, and refuses to reuse the aggregate four-week capacity figure for an earlier date. It asks for daily or weekly allocation data instead of manufacturing an answer.
+> The agent keeps November 30 as the requested date, separate from the December 17 target, and recalculates capacity for that shorter period only. Every skill group is short, so the answer is not feasible, with the evidence shown.
 
 ### 2:46-3:00 — Live Demo: Find a Skill
 

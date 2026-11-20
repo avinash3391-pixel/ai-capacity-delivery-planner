@@ -159,7 +159,7 @@ What is carried over from last sprint?
 Recommend the best recovery plan
 ```
 
-Use `MOCK_SCENARIO=baseline` to restore the original `282 / 285 / 3 h short` demonstration. The baseline now uses a fixed `2026-11-20` as-of snapshot and a `2026-12-17` configured target. Environment selection does not change or persist the mock dataset.
+Mock scenarios (`MOCK_SCENARIO`): `baseline` (AT RISK, closable by one action), `enriched` (AT RISK from a late dependency), `not-feasible` (React Native skill crunch) and `degraded` (missing dependency forecast, stale data: NOT ENOUGH CURRENT DATA). All use a fixed `2026-11-20` as-of snapshot. Environment selection does not change or persist the mock dataset.
 
 Type:
 
@@ -179,26 +179,26 @@ npm test
 
 The tests verify:
 
-- capacity calculation,
-- React Native skill discovery,
-- dependency-risk detection,
-- recommendation generation.
+- calendar-based capacity (weekends, holidays, leave, FTE, overhead),
+- skill-aware allocation and shortfall,
+- day-by-day schedule and critical path,
+- scenario-evaluated recommendations and recovery plan,
+- pre-answer validation and the golden evals.
 
-Expected important mock values:
+Expected important mock values (baseline):
 
 ```text
-Total theoretical capacity: 640 h
-Available capacity: 282 h
-POFC Mobile remaining effort: 285 h
-Capacity gap: 3 h short
-React Native candidate: Resource B
-POFC Backend API: late dependency
+Capacity: 640 h gross - 40 h leave - 75 h recurring overhead - 40 h other assigned work = 485 h available
+POFC Mobile remaining effort: 301 h (pooled balance 184 h surplus)
+Skill-aware shortfall: 12 h React Native (only Resource B qualifies)
+Earliest calculable completion: 2026-12-21 (driven by TASK-3 -> TASK-4)
+Recovery: defer TASK-3 -> completion 2026-12-17, verdict AT RISK
 Baseline as-of date: 2026-11-20
 Configured target: 2026-12-17
-Capacity window: 2026-11-20 to 2026-12-17
+Planning window: 2026-11-20 to 2026-12-17 (DAILY granularity)
 ```
 
-The manager reply labels every total with that window. Asking for an earlier date such as `2026-11-30` correctly returns **not enough current data** until daily or weekly capacity allocation is available. Asking “When can we deliver?” also returns **not determinable** rather than treating the configured target as a forecast.
+The manager reply labels every total with its period. An earlier date such as `2026-11-30` is assessed against its own shorter period (NOT FEASIBLE). “When can we deliver?” returns the scheduled earliest completion; with a missing dependency forecast it returns **not determinable** instead of inventing a date.
 
 ---
 
