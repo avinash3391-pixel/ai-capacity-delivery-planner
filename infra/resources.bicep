@@ -6,6 +6,7 @@ param stage string
 param apiAppId string
 param dataSource string
 param llmEnabled bool
+param proactiveAlerts bool
 param enableApim bool
 param enableAiSearch bool
 param apimPublisherEmail string
@@ -519,6 +520,7 @@ var sharedEnv = concat(
     { name: 'LLM_EMBEDDING_MODEL', value: models[2].name }
     { name: 'CONTENT_SAFETY_ENDPOINT', value: ai.properties.endpoint }
     { name: 'FEATURE_KNOWLEDGE', value: 'true' }
+    { name: 'FEATURE_PROACTIVE_ALERTS', value: string(proactiveAlerts) }
     { name: 'KNOWLEDGE_INDEX', value: enableAiSearch ? 'azure-search' : 'postgres' }
     { name: 'API_AUTH_MODE', value: 'entra' }
     { name: 'ENTRA_TENANT_ID', value: tenant().tenantId }

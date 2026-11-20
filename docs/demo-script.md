@@ -2,6 +2,8 @@
 
 Target duration: 3 minutes 30 seconds, leaving 30 seconds for transitions and app response time. Keep the finished recording under 4 minutes.
 
+The spoken numbers below match the engine's current output for the `baseline` fixture (see [testing.md](testing.md#demo-truth)). Re-check them with `npm run demo -w @planner/cli -- --ask "<prompt>"` after any engine or fixture change.
+
 ## Before Recording
 
 1. Create `.env` from `environment.example` if it does not exist.
@@ -20,7 +22,9 @@ npx @microsoft/m365agentsplayground -e http://localhost:3978/api/messages -c emu
 4. Open `http://localhost:56150` and select **Personal Chat**. Confirm the app responds before recording.
 5. Keep the slide deck and Playground ready to switch between. Do not show `.env`, credentials, or real employee data.
 
-The live MVP uses a fixed illustrative snapshot as of November 20, 2026 and deterministic planning/validation logic. It does not use live Workday employee data or produce calibrated delivery probabilities. The pre-answer layer can reframe responses but no external model is required for this demo. The deck's architecture, ROI metrics, and slide 7 scenario are illustrative or proposed, not current production results. Do not run the credential-dependent Jira check in this short recording.
+The live demo uses a fixed illustrative snapshot as of November 20, 2026 and deterministic planning and validation logic. It does not use live Workday employee data or produce delivery probabilities. Models are optional (`LLM_ENABLED=false` for the recording), and every reworded answer would pass the grounding gate anyway. The deck's architecture, ROI metrics and slide 7 scenario are illustrative or proposed, not production results. Do not run the credential-dependent Jira check in this short recording.
+
+Optional extra footage: the web dashboard (`npm run dev -w @planner/planning-api` and `npm run dev -w @planner/web`, then `http://localhost:5173`) shows the same decision, the dependency graph and the scenario comparison.
 
 ## Recording Script
 
@@ -124,7 +128,7 @@ do we have react native expertise?
 
 **Say:**
 
-> The sample profile identifies Resource B with intermediate React Native experience and 64 available hours. That makes an internal skill visible, while still leaving the manager to validate the fit.
+> The sample profile identifies Resource B with intermediate React Native experience from project history and 100 unallocated hours in the window. It also flags Resource C as a beginner, suitable for pairing rather than delivery. That makes an internal skill visible, while still leaving the manager to validate the fit.
 
 ### 3:00-3:22 — Live Demo: Review Options
 
@@ -136,9 +140,7 @@ Recommend the best recovery plan
 
 **Say:**
 
-> The planner proposes options such as protecting critical work, using the React Native skill, escalating the dependency, or moving lower-priority scope. It also shows trade-offs; it does not reassign anyone.
-
-> For example, Resource B could cover 64 of the 80-hour mobile task, leaving 16 hours to plan for.
+> The planner evaluates each option through its scenario engine. Deferring the low-priority TASK-3 frees Resource B, closes the 12-hour React Native gap and brings completion from December 21 back to December 17. Other options are temporary React Native capacity, escalating the backend API dependency, or moving the target to December 21. Each comes with its trade-off; nobody is reassigned automatically.
 
 ### 3:22-3:30 — Live Demo: Transition
 

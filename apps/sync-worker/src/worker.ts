@@ -34,6 +34,8 @@ export interface SyncWorkerOptions {
   epicId: string;
   source: string;
   alerts?: AlertSink;
+  /** Deliver alerts and the weekly digest (FEATURE_PROACTIVE_ALERTS); alerts are evaluated and audited either way. */
+  proactive?: boolean;
   /** Re-indexes team documents (knowledge.ingest events and the daily schedule). */
   ingestKnowledge?: () => Promise<unknown>;
 }
@@ -61,6 +63,7 @@ export function createSyncWorker(options: SyncWorkerOptions) {
   const { platform, teamId, epicId } = options;
   const syncing = new SyncingDatasetProvider(options.live, platform.datasets, platform.outbox, teamId, options.source);
   const plans = new PlanSnapshotService(platform.cache);
+  const proactive = options.proactive ?? true;
   const alertSink: AlertSink = options.alerts ?? {
     send: async (alerts) => {
       const payload: AlertDelivery = {
@@ -136,7 +139,7 @@ export function createSyncWorker(options: SyncWorkerOptions) {
     const alerts = alertsFor(plan, teamId);
     // The same alert is sent at most once a week, however often the plan is recomputed.
     const fresh: PlanAlert[] = [];
-    for (const alert of alerts) {
+    for (const alert of proactive ? alerts : []) {
       if (await platform.idempotency.claim(`alert:${teamId}:${fingerprint(alert.message)}`, ALERT_REPEAT_SECONDS)) {
         fresh.push(alert);
       }
@@ -154,7 +157,7 @@ export function createSyncWorker(options: SyncWorkerOptions) {
 
   /** Monday 08:00 UTC or later: one digest per team per ISO week, delivered to Teams through the outbox. */
   async function weeklyDigest(now = new Date()): Promise<WeeklyDigest | undefined> {
-    if (now.getUTCDay() !== 1 || now.getUTCHours() < 8) return undefined;
+    if (!proactive || now.getUTCDay() !== 1 || now.getUTCHours() < 8) return undefined;
     const latest = await platform.datasets.latestDataset(teamId);
     if (!latest) return undefined;
     const week = isoWeek(now);

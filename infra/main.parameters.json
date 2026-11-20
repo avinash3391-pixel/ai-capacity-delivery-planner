@@ -8,6 +8,7 @@
     "apiAppId": { "value": "${AZURE_API_APP_ID}" },
     "dataSource": { "value": "${PLANNER_DATA_SOURCE=mock}" },
     "llmEnabled": { "value": "${PLANNER_LLM_ENABLED=true}" },
+    "proactiveAlerts": { "value": "${PLANNER_PROACTIVE_ALERTS=true}" },
     "enableApim": { "value": "${PLANNER_ENABLE_APIM=true}" },
     "enableAiSearch": { "value": "${PLANNER_ENABLE_AI_SEARCH=false}" },
     "apimPublisherEmail": { "value": "${PLANNER_APIM_PUBLISHER_EMAIL=platform-team@example.com}" },

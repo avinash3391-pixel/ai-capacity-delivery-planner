@@ -44,6 +44,8 @@ AHA_API_TOKEN=
 AHA_JIRA_INTEGRATION_FIELD=Jira Key
 AHA_PRIORITY_CUSTOM_FIELD=strategic_priority
 AHA_FEATURE_QUERY=
+# Aha! v3 cursor pagination (falls back to v1 automatically when the tenant rejects v3).
+FEATURE_AHA_V3=true
 
 # Optional external wording review is intentionally not enabled in this MVP.
 # Deterministic validation and the protected-fact grounding gate always run.
@@ -149,3 +151,6 @@ DATABASE_APP_ROLES=
 MIGRATIONS_DIR=
 # Requests per minute per signed-in caller; raise only in load-test environments.
 API_RATE_LIMIT_PER_MINUTE=120
+# Learning loop and proactive copilot (Phase 9). Teams alerts (each at most weekly) and the Monday 08:00 UTC digest
+# are delivered by the Teams bot; alerts are evaluated and audited even when this is off.
+FEATURE_PROACTIVE_ALERTS=false

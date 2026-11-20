@@ -18,6 +18,7 @@ const worker = createSyncWorker({
   teamId,
   epicId: config.planning.epicId ?? DEFAULT_EPIC_ID,
   source: config.data.source === 'real' ? 'JIRA+WORKDAY' : 'MOCK',
+  proactive: config.flags.proactiveAlerts,
   ingestKnowledge: knowledge ? () => knowledge.ingest() : undefined
 });
 

@@ -19,6 +19,8 @@ param apiAppId string
 param dataSource string = 'mock'
 
 param llmEnabled bool = true
+@description('Proactive Teams alerts and the Monday digest (FEATURE_PROACTIVE_ALERTS).')
+param proactiveAlerts bool = true
 param enableApim bool = true
 param enableAiSearch bool = false
 param apimPublisherEmail string = 'platform-team@example.com'
@@ -64,6 +66,7 @@ module resources 'resources.bicep' = {
     apiAppId: apiAppId
     dataSource: dataSource
     llmEnabled: llmEnabled
+    proactiveAlerts: proactiveAlerts
     enableApim: enableApim
     enableAiSearch: enableAiSearch
     apimPublisherEmail: apimPublisherEmail
