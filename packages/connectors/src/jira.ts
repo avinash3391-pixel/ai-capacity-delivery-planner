@@ -374,3 +374,42 @@ export class JiraProvider implements WorkProvider {
     return 'ON_TRACK';
   }
 }
+
+/** Approved write-back: adds a plain-text comment (Atlassian Document Format) to an issue. */
+export class JiraCommentWriter {
+  private readonly http: ResilientHttpClient;
+
+  constructor(
+    private readonly config: Pick<
+      JiraProviderConfig,
+      'baseUrl' | 'token' | 'email' | 'userAgent' | 'timeoutMs' | 'http'
+    >
+  ) {
+    this.http =
+      config.http ??
+      new ResilientHttpClient({ service: 'Jira', userAgent: config.userAgent, timeoutMs: config.timeoutMs });
+  }
+
+  async addComment(issueKey: string, text: string): Promise<{ id: string }> {
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(issueKey)) throw new Error(`Invalid Jira issue key ${issueKey}.`);
+    const authorization = this.config.email
+      ? `Basic ${Buffer.from(`${this.config.email}:${this.config.token}`).toString('base64')}`
+      : `Bearer ${this.config.token}`;
+    const body = {
+      body: {
+        type: 'doc',
+        version: 1,
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: text.slice(0, 2000) }] }]
+      }
+    };
+    const result = await this.http.json<{ id?: string }>(
+      new URL(`/rest/api/3/issue/${issueKey}/comment`, this.config.baseUrl),
+      {
+        method: 'POST',
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }
+    );
+    return { id: result.id ?? 'unknown' };
+  }
+}

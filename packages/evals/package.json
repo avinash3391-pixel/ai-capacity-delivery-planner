@@ -9,6 +9,7 @@
   "dependencies": {
     "@planner/connectors": "*",
     "@planner/intelligence": "*",
+    "@planner/platform": "^0.2.0",
     "zod": "^4.6.7"
   }
 }

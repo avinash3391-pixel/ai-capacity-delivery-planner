@@ -7,10 +7,18 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@azure/identity": "^4.13.1",
+    "@langchain/core": "^1.4.2",
+    "@langchain/langgraph": "^1.7.5",
+    "@langchain/langgraph-checkpoint-postgres": "^1.1.4",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@planner/connectors": "*",
+    "@planner/data": "^0.3.0",
     "@planner/domain": "*",
     "@planner/planning": "*",
-    "@planner/platform": "*"
+    "@planner/platform": "*",
+    "openai": "^6.49.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@planner/fixtures": "*"

@@ -94,11 +94,24 @@ describe('loadConfig', () => {
   });
 
   it('parses feature flags from common boolean spellings', () => {
-    const config = loadConfig({ LLM_ENABLED: 'yes', FEATURE_WRITE_BACK: '1', FEATURE_AHA_V3: 'off' });
+    const config = loadConfig({
+      LLM_ENABLED: 'yes',
+      LLM_PROVIDER: 'openai',
+      LLM_API_KEY: 'test-key',
+      LLM_SPECIALIST_MODEL: 'gpt-test',
+      FEATURE_WRITE_BACK: '1',
+      FEATURE_AHA_V3: 'off'
+    });
 
     expect(config.flags.llm).toBe(true);
+    expect(config.llm).toMatchObject({ provider: 'openai', specialistModel: 'gpt-test' });
     expect(config.flags.writeBack).toBe(true);
     expect(config.flags.ahaV3).toBe(false);
+  });
+
+  it('requires model settings when the LLM is enabled', () => {
+    expect(() => loadConfig({ LLM_ENABLED: 'true' })).toThrow('LLM_SPECIALIST_MODEL is required');
+    expect(() => loadConfig({ LLM_ENABLED: 'true', LLM_SPECIALIST_MODEL: 'gpt' })).toThrow('LLM_ENDPOINT is required');
   });
 });
 

@@ -83,6 +83,21 @@ export const environmentSchema = z
     BLOB_ACCOUNT_URL: z.url().optional(),
 
     LLM_ENABLED: flag(false),
+    LLM_PROVIDER: lowerEnum(['azure-foundry', 'openai', 'openai-compatible']).default('azure-foundry'),
+    LLM_ENDPOINT: z.url().optional(),
+    LLM_API_KEY: text.optional(),
+    LLM_API_VERSION: text.default('2024-10-21'),
+    LLM_ROUTER_MODEL: text.optional(),
+    LLM_SPECIALIST_MODEL: text.optional(),
+    LLM_REASONING_MODEL: text.optional(),
+    LLM_FALLBACK_MODEL: text.optional(),
+    LLM_EMBEDDING_MODEL: text.default('text-embedding-3-large'),
+    LLM_EMBEDDING_DIMENSIONS: z.coerce.number().int().min(256).max(2000).default(1536),
+    LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+    LLM_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().default(2_000_000),
+    CONTENT_SAFETY_ENDPOINT: z.url().optional(),
+    CONTENT_SAFETY_KEY: text.optional(),
+    MCP_SERVERS: text.optional(),
     FEATURE_WRITE_BACK: flag(false),
     FEATURE_MEETING_LOAD: flag(false),
     FEATURE_KNOWLEDGE: flag(false),
@@ -119,6 +134,18 @@ export const environmentSchema = z
     if (env.FEATURE_FORECAST_SERVICE) requireKeys(['FORECAST_SERVICE_URL'], 'FEATURE_FORECAST_SERVICE=true');
     if (env.DATA_STORE === 'postgres') requireKeys(['DATABASE_URL'], 'DATA_STORE=postgres');
     if (env.FEATURE_MEETING_LOAD) requireKeys(['GRAPH_TENANT_ID', 'GRAPH_CLIENT_ID'], 'FEATURE_MEETING_LOAD=true');
+    if (env.LLM_ENABLED) {
+      requireKeys(['LLM_SPECIALIST_MODEL'], 'LLM_ENABLED=true');
+      if (env.LLM_PROVIDER !== 'openai') requireKeys(['LLM_ENDPOINT'], `LLM_PROVIDER=${env.LLM_PROVIDER}`);
+      if (env.LLM_PROVIDER === 'openai') requireKeys(['LLM_API_KEY'], 'LLM_PROVIDER=openai');
+    }
+    if (env.MCP_SERVERS) {
+      try {
+        JSON.parse(env.MCP_SERVERS);
+      } catch {
+        context.addIssue({ code: 'custom', path: ['MCP_SERVERS'], message: 'MCP_SERVERS must be a JSON array.' });
+      }
+    }
 
     const start = env.PLANNING_WINDOW_START_DATE;
     const end = env.PLANNING_WINDOW_END_DATE;
@@ -194,8 +221,26 @@ export interface AppConfig {
   forecastService?: { baseUrl: string };
   graph?: { tenantId: string; clientId: string; clientSecret?: string };
   sync: { intervalSeconds: number; port: number };
+  llm?: LlmConfig;
+  contentSafety?: { endpoint: string; key?: string };
+  mcpServers: unknown[];
   store: StoreConfig;
   flags: FeatureFlags;
+}
+
+export interface LlmConfig {
+  provider: 'azure-foundry' | 'openai' | 'openai-compatible';
+  endpoint?: string;
+  apiKey?: string;
+  apiVersion: string;
+  routerModel?: string;
+  specialistModel: string;
+  reasoningModel?: string;
+  fallbackModel?: string;
+  embeddingModel: string;
+  embeddingDimensions: number;
+  timeoutMs: number;
+  dailyTokenBudget: number;
 }
 
 export type StoreConfig =
@@ -301,6 +346,27 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
         ? { tenantId: env.GRAPH_TENANT_ID, clientId: env.GRAPH_CLIENT_ID, clientSecret: env.GRAPH_CLIENT_SECRET }
         : undefined,
     sync: { intervalSeconds: env.SYNC_INTERVAL_SECONDS, port: env.SYNC_WORKER_PORT },
+    llm:
+      env.LLM_ENABLED && env.LLM_SPECIALIST_MODEL
+        ? {
+            provider: env.LLM_PROVIDER,
+            endpoint: env.LLM_ENDPOINT,
+            apiKey: env.LLM_API_KEY,
+            apiVersion: env.LLM_API_VERSION,
+            routerModel: env.LLM_ROUTER_MODEL,
+            specialistModel: env.LLM_SPECIALIST_MODEL,
+            reasoningModel: env.LLM_REASONING_MODEL,
+            fallbackModel: env.LLM_FALLBACK_MODEL,
+            embeddingModel: env.LLM_EMBEDDING_MODEL,
+            embeddingDimensions: env.LLM_EMBEDDING_DIMENSIONS,
+            timeoutMs: env.LLM_TIMEOUT_MS,
+            dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET
+          }
+        : undefined,
+    contentSafety: env.CONTENT_SAFETY_ENDPOINT
+      ? { endpoint: env.CONTENT_SAFETY_ENDPOINT, key: env.CONTENT_SAFETY_KEY }
+      : undefined,
+    mcpServers: env.MCP_SERVERS ? (JSON.parse(env.MCP_SERVERS) as unknown[]) : [],
     store:
       env.DATA_STORE === 'postgres' && env.DATABASE_URL
         ? {

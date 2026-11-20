@@ -72,3 +72,4 @@ export async function runGoldenSuite(cases = loadGoldenCases()): Promise<GoldenR
   for (const goldenCase of cases) results.push(await runGoldenCase(goldenCase));
   return results;
 }
+export * from './model-evals.js';

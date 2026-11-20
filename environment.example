@@ -78,3 +78,26 @@ GRAPH_CLIENT_SECRET=
 # Sync worker: reconciliation interval and webhook port.
 SYNC_INTERVAL_SECONDS=900
 SYNC_WORKER_PORT=8081
+
+# Intelligence (Phase 5). Deterministic answers always work; models only route ambiguous questions,
+# extract what-if operations and reword answers, and every reworded answer passes the validation node.
+# Azure AI Foundry uses managed identity when LLM_API_KEY is empty.
+LLM_PROVIDER=azure-foundry
+LLM_ENDPOINT=
+LLM_API_KEY=
+LLM_API_VERSION=2024-10-21
+LLM_ROUTER_MODEL=
+LLM_SPECIALIST_MODEL=
+LLM_REASONING_MODEL=
+LLM_FALLBACK_MODEL=
+LLM_EMBEDDING_MODEL=text-embedding-3-large
+LLM_EMBEDDING_DIMENSIONS=1536
+LLM_TIMEOUT_MS=20000
+LLM_DAILY_TOKEN_BUDGET=2000000
+# Azure AI Content Safety Prompt Shields (managed identity when the key is empty); heuristic screen otherwise.
+CONTENT_SAFETY_ENDPOINT=
+CONTENT_SAFETY_KEY=
+# Allowlisted external MCP servers for non-authoritative context, JSON: [{"name":"status","url":"https://...","allowedTools":["incidents"]}]
+MCP_SERVERS=
+# Approved Jira write-back (comments and assignment proposals) needs FEATURE_WRITE_BACK=true plus human approval per action.
+FEATURE_WRITE_BACK=false
