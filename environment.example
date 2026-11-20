@@ -137,3 +137,15 @@ VITE_ENTRA_CLIENT_ID=
 VITE_ENTRA_TENANT_ID=
 VITE_API_SCOPE=
 VITE_TEAM_ID=phoenix
+# Operations (Phase 8). An Application Insights connection string turns on OpenTelemetry export; secrets,
+# e-mail addresses and query strings are scrubbed before export. Leave empty for local runs.
+APPLICATIONINSIGHTS_CONNECTION_STRING=
+TELEMETRY_SAMPLING_RATIO=1
+# PostgreSQL sign-in: password (inside DATABASE_URL) or entra (managed identity access tokens, no password).
+DATABASE_AUTH=password
+# Migration job only (DATABASE_AUTH=entra): managed identity names that receive data access.
+DATABASE_APP_ROLES=
+# Folder with the SQL migrations for bundled apps (container images use /srv/migrations).
+MIGRATIONS_DIR=
+# Requests per minute per signed-in caller; raise only in load-test environments.
+API_RATE_LIMIT_PER_MINUTE=120

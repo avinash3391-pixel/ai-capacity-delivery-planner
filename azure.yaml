@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+# azd up: provisions infra/ (Bicep) and builds every image in Azure Container Registry (no local Docker needed).
+name: capacity-planner
+infra:
+  provider: bicep
+  path: infra
+services:
+  planning-api:
+    project: apps/planning-api
+    language: js
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../..
+      remoteBuild: true
+      buildArgs:
+        - APP=planning-api
+  mcp-server:
+    project: apps/mcp-server
+    language: js
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../..
+      remoteBuild: true
+      buildArgs:
+        - APP=mcp-server
+  teams-bot:
+    project: apps/teams-bot
+    language: js
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../..
+      remoteBuild: true
+      buildArgs:
+        - APP=teams-bot
+  sync-worker:
+    project: apps/sync-worker
+    language: js
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../..
+      remoteBuild: true
+      buildArgs:
+        - APP=sync-worker
+  forecast-service:
+    project: apps/forecast-service
+    language: python
+    host: containerapp
+    docker:
+      path: ./Dockerfile
+      remoteBuild: true
+  web:
+    project: apps/web
+    language: js
+    host: containerapp
+    docker:
+      path: ./Dockerfile
+      context: ../..
+      remoteBuild: true
+      buildArgs:
+        - VITE_ENTRA_CLIENT_ID=${AZURE_API_APP_ID}
+        - VITE_ENTRA_TENANT_ID=${AZURE_TENANT_ID}
+        - VITE_API_SCOPE=api://${AZURE_API_APP_ID}/access_as_user
+hooks:
+  postdeploy:
+    posix:
+      shell: sh
+      run: ./infra/scripts/migrate.sh
+    windows:
+      shell: pwsh
+      run: ./infra/scripts/migrate.ps1

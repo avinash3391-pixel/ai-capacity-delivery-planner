@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuditLog, RateLimiter } from '@planner/data';
 import { scenarioOperationSchema, type PlanningDataset } from '@planner/domain';
+import { countEvent, traced } from '@planner/platform';
 import {
   addDays,
   assessSkillFeasibility,
@@ -122,6 +123,19 @@ export class ToolRegistry {
   }
 
   async invoke<O = unknown>(name: string, rawInput: unknown, context: ToolContext): Promise<O> {
+    // Unknown names are collapsed so caller input cannot create unbounded metric series.
+    const tool = this.tools.has(name) ? name : 'unknown';
+    return traced(`tool ${tool}`, { 'planner.tool': tool }, async () => {
+      try {
+        return await this.run<O>(name, rawInput, context);
+      } catch (error) {
+        if (error instanceof ToolError) countEvent('tool.error', { tool, code: error.code });
+        throw error;
+      }
+    });
+  }
+
+  private async run<O>(name: string, rawInput: unknown, context: ToolContext): Promise<O> {
     const tool = this.tools.get(name);
     if (!tool) throw new ToolError('NOT_FOUND', `Unknown tool ${name}.`);
     const { principal, dataset } = context;

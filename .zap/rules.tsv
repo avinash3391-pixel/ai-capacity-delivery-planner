@@ -1,0 +1,3 @@
+10049	IGNORE	(Non-Storable Content: the API and dashboard intentionally send no-store/no-cache)
+10096	IGNORE	(Timestamp Disclosure: ISO dates are planning data, not server internals)
+10109	IGNORE	(Modern Web Application: informational)

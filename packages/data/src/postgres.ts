@@ -16,7 +16,7 @@ import { datasetHash } from './snapshots.js';
 
 /** Bundled apps and migration jobs set MIGRATIONS_DIR; source runs use the package folder. */
 function migrationsFolder(): string {
-  return process.env.MIGRATIONS_DIR ?? fileURLToPath(new URL('../migrations/', import.meta.url).href);
+  return process.env.MIGRATIONS_DIR || fileURLToPath(new URL('../migrations/', import.meta.url).href);
 }
 
 async function migrationFiles(direction: 'up' | 'down') {
@@ -62,6 +62,23 @@ export async function migrateDown(pool: pg.Pool, toVersion = '0000'): Promise<st
     reverted.push(version);
   }
   return reverted;
+}
+
+const IDENTITY_NAME = /^[A-Za-z0-9-]+$/;
+
+/**
+ * Entra-authenticated Azure PostgreSQL (run as the server's Entra admin): creates roles for the apps' managed
+ * identities and grants data access only. Re-run after every migration so new tables are covered; RLS still applies.
+ */
+export async function grantAppRoles(pool: pg.Pool, identities: string[]): Promise<void> {
+  for (const identity of identities) {
+    if (!IDENTITY_NAME.test(identity)) throw new Error(`Invalid identity name: ${identity}`);
+    const existing = await pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [identity]);
+    if (!existing.rowCount) await pool.query('SELECT * FROM pgaadauth_create_principal($1, false, false)', [identity]);
+    await pool.query(`GRANT USAGE ON SCHEMA public TO "${identity}"`);
+    await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${identity}"`);
+    await pool.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${identity}"`);
+  }
 }
 
 async function inTransaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -145,6 +162,22 @@ export class PostgresAuditLog implements AuditLog {
   constructor(private readonly pool: pg.Pool) {}
 
   async recent(teamId: string, limit: number) {
+    return this.query(
+      teamId,
+      'SELECT team_id, actor, action, subject, details, occurred_at FROM audit_events WHERE team_id = $1 ORDER BY id DESC LIMIT $2',
+      [teamId, limit]
+    );
+  }
+
+  async between(teamId: string, fromIso: string, toIso: string) {
+    return this.query(
+      teamId,
+      'SELECT team_id, actor, action, subject, details, occurred_at FROM audit_events WHERE team_id = $1 AND occurred_at >= $2 AND occurred_at < $3 ORDER BY id',
+      [teamId, fromIso, toIso]
+    );
+  }
+
+  private query(teamId: string, sql: string, values: unknown[]) {
     return withTeam(this.pool, teamId, async (client) => {
       const result = await client.query<{
         team_id: string;
@@ -153,10 +186,7 @@ export class PostgresAuditLog implements AuditLog {
         subject: string | null;
         details: Record<string, unknown>;
         occurred_at: Date;
-      }>(
-        'SELECT team_id, actor, action, subject, details, occurred_at FROM audit_events WHERE team_id = $1 ORDER BY id DESC LIMIT $2',
-        [teamId, limit]
-      );
+      }>(sql, values);
       return result.rows.map((row) => ({
         teamId: row.team_id,
         actor: row.actor,

@@ -1,0 +1,115 @@
+name: Deploy (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      ref:
+        description: Commit to deploy (the one CI verified).
+        type: string
+        required: true
+      loadTest:
+        type: boolean
+        default: false
+      securityScan:
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    # Approvals and wait timers live on the GitHub environment (prod: required reviewers).
+    environment: ${{ inputs.environment }}
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_ENV_NAME: ${{ vars.AZURE_ENV_NAME }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      AZURE_API_APP_ID: ${{ vars.AZURE_API_APP_ID }}
+      AZURE_STAGE: ${{ inputs.environment }}
+      PLANNER_DATA_SOURCE: ${{ vars.PLANNER_DATA_SOURCE || 'mock' }}
+      PLANNER_APP_SETTINGS_B64: ${{ vars.PLANNER_APP_SETTINGS_B64 }}
+      PLANNER_SECRET_SETTINGS_B64: ${{ secrets.PLANNER_SECRET_SETTINGS_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: Azure/setup-azd@v2
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign in azd with the workflow identity (OIDC)
+        run: azd auth login --client-id "$AZURE_CLIENT_ID" --federated-credential-provider github --tenant-id "$AZURE_TENANT_ID"
+
+      - name: Prepare azd environment
+        run: |
+          azd env new "$AZURE_ENV_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --location "$AZURE_LOCATION" --no-prompt
+          azd env refresh --no-prompt || echo "First deployment of $AZURE_ENV_NAME."
+          # Keep running images when re-provisioning.
+          names="$(azd env get-value PLANNER_APP_NAMES 2>/dev/null || true)"
+          for pair in $(printf '%s' "$names" | tr ',' ' '); do
+            service="${pair%%=*}"; app="${pair#*=}"
+            key="SERVICE_$(printf '%s' "$service" | tr 'a-z-' 'A-Z_')_RESOURCE_EXISTS"
+            if az containerapp show -g "rg-$AZURE_ENV_NAME" -n "$app" -o none 2>/dev/null; then azd env set "$key" true; fi
+          done
+
+      - name: Provision infrastructure
+        run: azd provision --no-prompt
+
+      - name: Migrate the database with the new planning-api image
+        run: |
+          registry="$(azd env get-value AZURE_CONTAINER_REGISTRY_NAME)"
+          repository="capacity-planner/planning-api-migrate:${{ inputs.ref }}"
+          az acr build -r "$registry" -t "$repository" --build-arg APP=planning-api -f Dockerfile . -o none
+          MIGRATION_IMAGE="$(azd env get-value AZURE_CONTAINER_REGISTRY_ENDPOINT)/$repository" sh infra/scripts/migrate.sh
+
+      - name: Deploy services
+        run: azd deploy --no-prompt
+
+      - name: Smoke test
+        run: |
+          api="$(azd env get-value PLANNER_API_URL)"
+          web="$(azd env get-value PLANNER_WEB_URL)"
+          curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "$api/v1/health"
+          curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "$web/healthz"
+          status="$(curl -s -o /dev/null -w '%{http_code}' "$api/v1/teams/phoenix/capacity")"
+          [ "$status" = "401" ] || { echo "Expected 401 without a token, got $status" >&2; exit 1; }
+
+      - name: Load test
+        if: inputs.loadTest
+        run: |
+          # The workflow identity needs a Planner.* app role on the API (see README, Azure deployment).
+          token="$(az account get-access-token --resource "api://$AZURE_API_APP_ID" --query accessToken -o tsv)"
+          echo "::add-mask::$token"
+          sudo gpg -k >/dev/null
+          curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update -q && sudo apt-get install -yq k6
+          k6 run -e API_URL="$(azd env get-value PLANNER_API_URL)" -e TOKEN="$token" tests/load/planning-api.k6.js
+
+      - name: Resolve dashboard URL for the security scan
+        if: inputs.securityScan
+        id: urls
+        run: echo "web=$(azd env get-value PLANNER_WEB_URL)" >> "$GITHUB_OUTPUT"
+
+      - name: OWASP ZAP baseline scan
+        if: inputs.securityScan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ steps.urls.outputs.web }}
+          rules_file_name: .zap/rules.tsv
+          allow_issue_writing: false
+          fail_action: true

@@ -1,7 +1,9 @@
 import { DefaultAzureCredential } from '@azure/identity';
 import { ServiceBusClient, type ServiceBusSender } from '@azure/service-bus';
 import { BlobServiceClient } from '@azure/storage-blob';
+import { log } from '@planner/platform';
 import type { BlobStore, BusMessage, MessageBus, PlannerTopic } from './ports.js';
+import { subscriptionAccepts } from './ports.js';
 
 export const PLANNER_EVENTS_TOPIC = 'planner-events';
 
@@ -34,6 +36,8 @@ export class ServiceBusMessageBus implements MessageBus {
     const receiver = this.client.createReceiver(PLANNER_EVENTS_TOPIC, subscription);
     const handle = receiver.subscribe({
       processMessage: async (received) => {
+        // Every subscription sees the whole topic; handle only this subscription's subjects (others complete).
+        if (!subscriptionAccepts(subscription, String(received.subject))) return;
         await handler({
           id: String(received.messageId),
           topic: received.subject as PlannerTopic,
@@ -41,7 +45,10 @@ export class ServiceBusMessageBus implements MessageBus {
           payload: received.body as Record<string, unknown>
         });
       },
-      processError: async () => undefined
+      // The SDK abandons a failed message (redelivery, then dead-letter after MaxDeliveryCount); record why.
+      processError: async ({ error, entityPath }) => {
+        log('error', 'service bus processing failed', { entityPath, error });
+      }
     });
     return async () => {
       await handle.close();
@@ -79,5 +86,9 @@ export class AzureBlobStore implements BlobStore {
     const blob = this.client.getContainerClient(container).getBlockBlobClient(name);
     if (!(await blob.exists())) return undefined;
     return blob.downloadToBuffer();
+  }
+
+  async exists(container: string, name: string) {
+    return this.client.getContainerClient(container).getBlockBlobClient(name).exists();
   }
 }

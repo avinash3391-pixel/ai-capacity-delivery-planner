@@ -3,10 +3,12 @@ import { MockPlanningDatasetProvider } from '@planner/connectors';
 import { mockPlanningDataset } from '@planner/fixtures';
 import { loadConfig } from '@planner/platform';
 import {
+  AUDIT_EXPORT_CONTAINER,
   createDataPlatform,
   createMemoryDataPlatform,
   datasetHash,
   dispatchOutbox,
+  exportAuditDay,
   MemoryCache,
   MemoryIdempotencyStore,
   MemoryOutbox,
@@ -15,6 +17,7 @@ import {
   StorePlanningDatasetProvider,
   SyncingDatasetProvider,
   type BusMessage,
+  type MemoryAuditLog,
   type MessageBus
 } from '../src/index.js';
 
@@ -136,5 +139,26 @@ describe('cache, idempotency and rate limits', () => {
     const platform = await createDataPlatform(loadConfig({}));
     expect(platform.kind).toBe('memory');
     expect(() => loadConfig({ DATA_STORE: 'postgres' })).toThrow('DATABASE_URL is required');
+  });
+});
+
+describe('audit export', () => {
+  it('writes one UTC day of team events once as JSON Lines', async () => {
+    const platform = createMemoryDataPlatform();
+    const audit = platform.audit as MemoryAuditLog;
+    audit.events.push(
+      { teamId: 'phoenix', actor: 'u1', action: 'tool.add_jira_comment', occurredAt: '2026-11-18T23:59:59.000Z' },
+      { teamId: 'phoenix', actor: 'u1', action: 'assistant.feedback', occurredAt: '2026-11-19T08:00:00.000Z' },
+      { teamId: 'other', actor: 'u2', action: 'assistant.feedback', occurredAt: '2026-11-19T09:00:00.000Z' },
+      { teamId: 'phoenix', actor: 'u3', action: 'plan.recomputed', occurredAt: '2026-11-20T00:00:00.000Z' }
+    );
+
+    const first = await exportAuditDay(platform.audit, platform.blobs, 'phoenix', '2026-11-19');
+    expect(first).toEqual({ name: 'phoenix/2026-11-19.jsonl', events: 1, written: true });
+    const lines = String(await platform.blobs.get(AUDIT_EXPORT_CONTAINER, first.name))
+      .trim()
+      .split('\n');
+    expect(lines.map((line) => (JSON.parse(line) as { action: string }).action)).toEqual(['assistant.feedback']);
+    expect((await exportAuditDay(platform.audit, platform.blobs, 'phoenix', '2026-11-19')).written).toBe(false);
   });
 });

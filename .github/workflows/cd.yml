@@ -1,0 +1,44 @@
+name: CD
+
+# Promotes the commit CI verified on main: dev (with ZAP scan) -> test (with k6 load test) -> prod.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  dev:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      securityScan: true
+    secrets: inherit
+
+  test:
+    needs: dev
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: test
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      loadTest: true
+    secrets: inherit
+
+  prod:
+    needs: test
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit

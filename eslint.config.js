@@ -35,5 +35,9 @@ export default defineConfig(
     files: ['apps/web/src/**', 'apps/web/test/**'],
     languageOptions: { globals: { ...globals.browser } }
   },
+  {
+    files: ['tests/load/**/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' } }
+  },
   prettier
 );

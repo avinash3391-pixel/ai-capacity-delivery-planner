@@ -30,6 +30,16 @@ jobs:
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
 
+  infra:
+    name: Infrastructure (Bicep, scripts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: az bicep install
+      - run: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - run: az bicep lint --file infra/main.bicep
+      - run: shellcheck infra/scripts/*.sh
+
   forecast-service:
     name: Forecast service (Python)
     runs-on: ubuntu-latest

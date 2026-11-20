@@ -16,6 +16,7 @@ import type {
   RateLimiter,
   StoredDataset
 } from './ports.js';
+import { subscriptionAccepts } from './ports.js';
 import { datasetHash } from './snapshots.js';
 
 type Clock = () => number;
@@ -60,6 +61,12 @@ export class MemoryAuditLog implements AuditLog {
         .reverse()
     );
   }
+
+  async between(teamId: string, fromIso: string, toIso: string) {
+    return structuredClone(
+      this.events.filter((event) => event.teamId === teamId && event.occurredAt >= fromIso && event.occurredAt < toIso)
+    );
+  }
 }
 
 export class MemoryOutbox implements Outbox {
@@ -98,7 +105,9 @@ export class MemoryMessageBus implements MessageBus {
     // Mirrors Service Bus duplicate detection on message id.
     if (this.published.some((existing) => existing.id === message.id)) return;
     this.published.push(structuredClone(message));
-    for (const handler of this.handlers.values()) await handler(structuredClone(message));
+    for (const [subscription, handler] of this.handlers) {
+      if (subscriptionAccepts(subscription, message.topic)) await handler(structuredClone(message));
+    }
   }
 
   async subscribe(subscription: string, handler: (message: BusMessage) => Promise<void>) {
@@ -136,6 +145,10 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     this.keys.set(key, this.clock() + ttlSeconds * 1000);
     return true;
   }
+
+  async release(key: string) {
+    this.keys.delete(key);
+  }
 }
 
 export class MemoryRateLimiter implements RateLimiter {
@@ -162,6 +175,10 @@ export class MemoryBlobStore implements BlobStore {
 
   async get(container: string, name: string) {
     return this.blobs.get(`${container}/${name}`);
+  }
+
+  async exists(container: string, name: string) {
+    return this.blobs.has(`${container}/${name}`);
   }
 }
 

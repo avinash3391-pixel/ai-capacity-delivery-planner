@@ -76,6 +76,10 @@ export const environmentSchema = z
 
     DATA_STORE: lowerEnum(['memory', 'postgres']).default('memory'),
     DATABASE_URL: text.optional(),
+    DATABASE_AUTH: lowerEnum(['password', 'entra']).default('password'),
+    DATABASE_APP_ROLES: text
+      .regex(/^[A-Za-z0-9-]+(,[A-Za-z0-9-]+)*$/, 'DATABASE_APP_ROLES must be comma-separated identity names.')
+      .optional(),
     REDIS_URL: text.optional(),
     SERVICEBUS_CONNECTION_STRING: text.optional(),
     SERVICEBUS_NAMESPACE: text.optional(),
@@ -111,6 +115,7 @@ export const environmentSchema = z
     SHAREPOINT_DRIVE_ID: text.optional(),
 
     API_PORT: z.coerce.number().int().min(1).max(65_535).default(8090),
+    API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
     API_AUTH_MODE: lowerEnum(['entra', 'dev']).default('dev'),
     ENTRA_TENANT_ID: text.optional(),
     ENTRA_API_AUDIENCE: text.optional(),
@@ -276,6 +281,8 @@ export interface AppConfig {
   api: {
     port: number;
     authMode: 'entra' | 'dev';
+    /** Per-user request limit; raise only for load-test environments. */
+    requestsPerMinute: number;
     entra?: { tenantId: string; audience: string };
     allowedOrigins: string[];
     publicUrl?: string;
@@ -306,6 +313,10 @@ export type StoreConfig =
   | {
       kind: 'postgres';
       databaseUrl: string;
+      /** entra: managed identity access tokens instead of a password in the URL. */
+      databaseAuth: 'password' | 'entra';
+      /** Managed identities the migration job grants data access (Entra auth only). */
+      appRoles: string[];
       redisUrl?: string;
       serviceBusConnectionString?: string;
       serviceBusNamespace?: string;
@@ -449,6 +460,8 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
         ? {
             kind: 'postgres',
             databaseUrl: env.DATABASE_URL,
+            databaseAuth: env.DATABASE_AUTH,
+            appRoles: env.DATABASE_APP_ROLES ? env.DATABASE_APP_ROLES.split(',') : [],
             redisUrl: env.REDIS_URL,
             serviceBusConnectionString: env.SERVICEBUS_CONNECTION_STRING,
             serviceBusNamespace: env.SERVICEBUS_NAMESPACE,
@@ -458,6 +471,7 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
         : { kind: 'memory' },
     api: {
       port: env.API_PORT,
+      requestsPerMinute: env.API_RATE_LIMIT_PER_MINUTE,
       authMode: env.API_AUTH_MODE,
       entra:
         env.ENTRA_TENANT_ID && env.ENTRA_API_AUDIENCE

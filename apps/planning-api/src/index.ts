@@ -2,7 +2,7 @@ import '@planner/platform/load-env';
 import { createPlanningDatasetProvider } from '@planner/connectors';
 import { createDataPlatform } from '@planner/data';
 import { CapacityPlannerAgent, createCheckpointer, createPlanningTools, defaultEpicId } from '@planner/intelligence';
-import { loadConfig } from '@planner/platform';
+import { loadConfig, log } from '@planner/platform';
 import { developmentAuthenticator, entraAuthenticator } from '@planner/intelligence';
 import { buildServer } from './server.js';
 
@@ -23,6 +23,7 @@ const { app } = buildServer({
   platform,
   epicId,
   writeBackEnabled: config.flags.writeBack,
+  requestsPerMinute: config.api.requestsPerMinute,
   allowedOrigins: config.api.allowedOrigins,
   publicUrl: config.api.publicUrl,
   authenticate:
@@ -32,9 +33,7 @@ const { app } = buildServer({
 });
 
 await app.listen({ port: config.api.port, host: '0.0.0.0' });
-console.log(
-  JSON.stringify({ level: 'info', message: `planning-api listening on ${config.api.port}`, auth: config.api.authMode })
-);
+log('info', `planning-api listening on ${config.api.port}`, { auth: config.api.authMode });
 
 const shutdown = async () => {
   await app.close();

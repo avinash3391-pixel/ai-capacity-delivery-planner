@@ -19,9 +19,7 @@ const bundleWorkspaceSources = {
 
 rmSync(join(appDirectory, 'dist'), { recursive: true, force: true });
 
-await build({
-  entryPoints: entries.map((entry) => join(appDirectory, entry)),
-  outdir: join(appDirectory, 'dist'),
+const common = {
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -32,4 +30,17 @@ await build({
   banner: {
     js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);"
   }
+};
+
+await build({
+  ...common,
+  entryPoints: entries.map((entry) => join(appDirectory, entry)),
+  outdir: join(appDirectory, 'dist')
+});
+
+// Telemetry preload (`node --import ./dist/instrumentation.js dist/index.js`); a no-op without Application Insights.
+await build({
+  ...common,
+  entryPoints: [join(appDirectory, '../../packages/platform/src/instrumentation.ts')],
+  outfile: join(appDirectory, 'dist', 'instrumentation.js')
 });

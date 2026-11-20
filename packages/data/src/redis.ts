@@ -39,6 +39,10 @@ export class RedisIdempotencyStore implements IdempotencyStore {
     });
     return result === 'OK';
   }
+
+  async release(key: string) {
+    await this.client.del(this.prefix + key);
+  }
 }
 
 /** Fixed-window limiter; the window starts on the first hit. */

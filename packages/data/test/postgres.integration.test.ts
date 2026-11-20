@@ -76,8 +76,16 @@ describe.skipIf(!dockerAvailable())('PostgreSQL store (Testcontainers)', () => {
   });
 
   it('keeps the audit log append-only', async () => {
-    await new PostgresAuditLog(pool).append({ teamId: 'phoenix', actor: 'tester', action: 'plan.viewed' });
+    const audit = new PostgresAuditLog(pool);
+    await audit.append({ teamId: 'phoenix', actor: 'tester', action: 'plan.viewed' });
     await expect(pool.query('DELETE FROM audit_events')).rejects.toThrow('append-only');
+    const now = Date.now();
+    const window = await audit.between(
+      'phoenix',
+      new Date(now - 60_000).toISOString(),
+      new Date(now + 60_000).toISOString()
+    );
+    expect(window.map((event) => event.action)).toContain('plan.viewed');
   });
 
   it('finds the nearest work items by vector similarity', async () => {

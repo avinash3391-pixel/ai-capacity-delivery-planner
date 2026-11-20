@@ -3,6 +3,20 @@ import type { PlanningDataset } from '@planner/domain';
 export const plannerTopics = ['source.changed', 'snapshot.recompute', 'alerts.evaluate', 'knowledge.ingest'] as const;
 export type PlannerTopic = (typeof plannerTopics)[number];
 
+/** Topics each worker subscription handles (one topic per message subject on the planner-events topic). */
+export const plannerSubscriptions = {
+  'snapshot-recompute': ['source.changed', 'snapshot.recompute'],
+  'alerts-evaluate': ['alerts.evaluate'],
+  'knowledge-ingest': ['knowledge.ingest']
+} as const satisfies Record<string, readonly PlannerTopic[]>;
+export type PlannerSubscription = keyof typeof plannerSubscriptions;
+
+/** Whether a subscription receives a topic; unknown subscription names receive every topic. */
+export function subscriptionAccepts(subscription: string, topic: string): boolean {
+  const topics = (plannerSubscriptions as Record<string, readonly string[]>)[subscription];
+  return !topics || topics.includes(topic);
+}
+
 export interface BusMessage {
   id: string;
   topic: PlannerTopic;
@@ -40,6 +54,8 @@ export interface AuditEventInput {
 export interface AuditLog {
   append(event: AuditEventInput): Promise<void>;
   recent(teamId: string, limit: number): Promise<(AuditEventInput & { occurredAt: string })[]>;
+  /** Events with fromIso <= occurredAt < toIso, oldest first. */
+  between(teamId: string, fromIso: string, toIso: string): Promise<(AuditEventInput & { occurredAt: string })[]>;
 }
 
 export interface OutboxEntry {
@@ -70,6 +86,8 @@ export interface Cache {
 export interface IdempotencyStore {
   /** True the first time a key is seen within the TTL. */
   claim(key: string, ttlSeconds: number): Promise<boolean>;
+  /** Frees a claim whose work failed, so a redelivery is processed. */
+  release(key: string): Promise<void>;
 }
 
 export interface RateLimiter {
@@ -79,6 +97,7 @@ export interface RateLimiter {
 export interface BlobStore {
   put(container: string, name: string, body: string | Buffer, contentType?: string): Promise<void>;
   get(container: string, name: string): Promise<Buffer | undefined>;
+  exists(container: string, name: string): Promise<boolean>;
 }
 
 export interface DataPlatform {

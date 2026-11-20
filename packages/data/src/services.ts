@@ -1,8 +1,30 @@
 import type { PlanningDatasetProvider } from '@planner/connectors';
 import type { DeliveryPlan, PlanningDataset } from '@planner/domain';
 import { buildDeliveryPlan, type DeliveryPlanOptions } from '@planner/planning';
-import type { Cache, DatasetStore, MessageBus, Outbox } from './ports.js';
+import type { AuditLog, BlobStore, Cache, DatasetStore, MessageBus, Outbox } from './ports.js';
 import { planCacheKey } from './snapshots.js';
+
+export const AUDIT_EXPORT_CONTAINER = 'audit-export';
+
+/**
+ * Writes one UTC day of a team's audit events as JSON Lines to a write-once container (immutability policy in infra).
+ * Existing day files are never rewritten, so re-runs are safe.
+ */
+export async function exportAuditDay(
+  audit: AuditLog,
+  blobs: BlobStore,
+  teamId: string,
+  day: string
+): Promise<{ name: string; events: number; written: boolean }> {
+  const name = `${teamId}/${day}.jsonl`;
+  if (await blobs.exists(AUDIT_EXPORT_CONTAINER, name)) return { name, events: 0, written: false };
+  const start = new Date(`${day}T00:00:00.000Z`);
+  const end = new Date(start.getTime() + 86_400_000);
+  const events = await audit.between(teamId, start.toISOString(), end.toISOString());
+  const body = events.map((event) => JSON.stringify(event)).join('\n');
+  await blobs.put(AUDIT_EXPORT_CONTAINER, name, body ? `${body}\n` : '', 'application/x-ndjson');
+  return { name, events: events.length, written: true };
+}
 
 const MAX_ATTEMPTS = 10;
 

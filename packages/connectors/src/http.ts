@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { scrubUrl, traced } from '@planner/platform';
 
 export class HttpError extends Error {
   constructor(
@@ -95,8 +96,20 @@ export class ResilientHttpClient {
   }
 
   async request(url: string | URL, init: RequestOptions = {}): Promise<Response> {
-    if (this.circuitState === 'OPEN') throw new CircuitOpenError(this.options.service);
     const method = (init.method ?? 'GET').toUpperCase();
+    return traced(
+      `${this.options.service} ${method}`,
+      { 'peer.service': this.options.service, 'http.request.method': method, 'url.full': scrubUrl(String(url)) },
+      async (span) => {
+        const response = await this.send(url, method, init);
+        span.setAttribute('http.response.status_code', response.status);
+        return response;
+      }
+    );
+  }
+
+  private async send(url: string | URL, method: string, init: RequestOptions): Promise<Response> {
+    if (this.circuitState === 'OPEN') throw new CircuitOpenError(this.options.service);
     const retryable = init.idempotent ?? (method === 'GET' || method === 'HEAD');
     const { idempotent: _idempotent, ...requestInit } = init;
     const headers = {

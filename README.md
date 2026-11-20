@@ -621,6 +621,19 @@ Containers: `docker compose --profile apps up --build` starts the API (8090), MC
 
 Dashboard end-to-end tests: `npx playwright install chromium` once, then `npm run e2e -w @planner/web`.
 
+## 18.1 Deploy to Azure
+
+`infra/` (Bicep, validated in CI) provisions Container Apps in a VNet, private PostgreSQL 16 with pgvector and Entra-only sign-in, Redis, Service Bus (one subscription per worker topic), Storage (write-once `audit-export` container), Key Vault, Azure AI Foundry models with Content Safety, optional AI Search, API Management, Azure Bot (managed identity, no secret), Application Insights, and one managed identity per workload with least-privilege roles. No connection strings or keys are handed to the apps except the Redis URL, which lives in Key Vault.
+
+1. Register the API/dashboard/Teams SSO app (Application Administrator): `sh infra/scripts/register-entra-app.sh capacity-planner https://<dashboard-host>`. Assign people or groups to the `Planner.*` app roles.
+2. `azd auth login`, `azd env new dev`, `azd env set AZURE_API_APP_ID <client id>`, then `azd up`. Images build in Azure Container Registry, and the post-deploy hook runs the migration job.
+3. Settings: `azd env set PLANNER_APP_SETTINGS_B64 <base64 of {"JIRA_BASE_URL":"…"}>` and `azd env set PLANNER_SECRET_SETTINGS_B64 <base64 of {"JIRA_API_TOKEN":"…"}>` (secrets go to Key Vault). Set `PLANNER_DATA_SOURCE=real` once the integrations are configured.
+4. Teams: use the `BOT_ID` output as the bot id in `apps/teams-bot/appPackage/manifest.json`. The dashboard URL is `PLANNER_WEB_URL`.
+
+**CD** (`.github/workflows/cd.yml`) promotes every commit that CI verified on `main` through the GitHub environments `dev` (OWASP ZAP baseline), `test` (k6 load test, `tests/load/planning-api.k6.js`) and `prod`. Configure required reviewers on `prod`. Each environment needs the variables `AZURE_CLIENT_ID` (a federated credential for `repo:<org>/<repo>:environment:<name>`), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_ENV_NAME`, `AZURE_LOCATION` and `AZURE_API_APP_ID`, plus optional `PLANNER_APP_SETTINGS_B64` and the secret `PLANNER_SECRET_SETTINGS_B64`. The workflow identity needs Owner (or Contributor + Role Based Access Control Administrator) on the subscription. For the load test it also needs a `Planner.Viewer` app-role assignment, and `API_RATE_LIMIT_PER_MINUTE` must be raised in `test`. Database migrations run with the new image before the apps roll out.
+
+**Operations**: traces, metrics (`planner.operation.duration`, `planner.events`, `planner.llm.tokens`) and logs go to Application Insights with secrets and personal data scrubbed. The sync worker exports each day's audit events to the immutable `audit-export` container.
+
 ---
 
 # 19. Suggested next implementation milestones

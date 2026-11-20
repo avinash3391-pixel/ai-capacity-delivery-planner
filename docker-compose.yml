@@ -121,7 +121,7 @@ services:
       context: .
       args:
         APP: mcp-server
-    command: ['node', 'dist/index.js', '--http']
+    command: ['node', '--import', './dist/instrumentation.js', 'dist/index.js', '--http']
     env_file:
       - path: .env
         required: false

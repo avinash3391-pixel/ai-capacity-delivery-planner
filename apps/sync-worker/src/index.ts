@@ -1,9 +1,15 @@
 import '@planner/platform/load-env';
 import { createPlanningDatasetProvider } from '@planner/connectors';
-import { createDataPlatform, dispatchOutbox } from '@planner/data';
+import {
+  createDataPlatform,
+  dispatchOutbox,
+  exportAuditDay,
+  plannerSubscriptions,
+  type PlannerSubscription
+} from '@planner/data';
 import { createKnowledgeRuntime } from '@planner/knowledge';
 import { DEFAULT_EPIC_ID } from '@planner/planning';
-import { loadConfig } from '@planner/platform';
+import { loadConfig, log } from '@planner/platform';
 import { createWebhookServer } from './webhooks.js';
 import { createSyncWorker } from './worker.js';
 
@@ -21,20 +27,17 @@ const worker = createSyncWorker({
   ingestKnowledge: knowledge ? () => knowledge.ingest() : undefined
 });
 
-const log = (message: string, error?: unknown) =>
-  console.log(
-    JSON.stringify({
-      level: error ? 'error' : 'info',
-      message,
-      error: error instanceof Error ? error.message : undefined
-    })
-  );
 const safely = (name: string, task: () => Promise<unknown>) => () => {
-  task().catch((error: unknown) => log(`${name} failed`, error));
+  task().catch((error: unknown) => log('error', `${name} failed`, { error }));
+};
+const exportYesterdaysAudit = async () => {
+  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const result = await exportAuditDay(platform.audit, platform.blobs, teamId, day);
+  if (result.written) log('info', 'audit exported', { blob: result.name, events: result.events });
 };
 
 const unsubscribes = await Promise.all(
-  ['snapshot-recompute', 'alerts-evaluate', 'knowledge-ingest'].map((subscription) =>
+  (Object.keys(plannerSubscriptions) as PlannerSubscription[]).map((subscription) =>
     platform.bus.subscribe(subscription, worker.handle)
   )
 );
@@ -44,6 +47,8 @@ const timers = [
     safely('outbox', () => dispatchOutbox(platform.outbox, platform.bus)),
     5000
   ),
+  // Hourly check; each day file is written once.
+  setInterval(safely('audit export', exportYesterdaysAudit), 60 * 60 * 1000),
   ...(knowledge
     ? [
         setInterval(
@@ -54,10 +59,11 @@ const timers = [
     : [])
 ];
 safely('initial reconcile', worker.reconcile)();
+safely('audit export', exportYesterdaysAudit)();
 if (knowledge) safely('initial knowledge ingest', () => knowledge.ingest())();
 
 const server = createWebhookServer({ outbox: platform.outbox, teamId, jiraSecret: config.jira?.webhookSecret });
-server.listen(config.sync.port, () => log(`sync-worker listening on ${config.sync.port}`));
+server.listen(config.sync.port, () => log('info', `sync-worker listening on ${config.sync.port}`));
 
 const shutdown = async () => {
   timers.forEach(clearInterval);

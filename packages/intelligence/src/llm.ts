@@ -1,6 +1,6 @@
 import { DefaultAzureCredential, getBearerTokenProvider } from '@azure/identity';
 import { AzureOpenAI, OpenAI } from 'openai';
-import type { LlmConfig } from '@planner/platform';
+import { recordModelTokens, traced, type LlmConfig } from '@planner/platform';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -41,22 +41,36 @@ export class OpenAIChatModel implements ChatModel {
   ) {}
 
   async complete(request: ChatRequest): Promise<ChatResult> {
-    const response = await this.client.chat.completions.create(
-      {
-        model: this.name,
-        messages: request.messages,
-        ...(request.maxTokens ? { max_completion_tokens: request.maxTokens } : {}),
-        ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
-        ...(request.json ? { response_format: { type: 'json_object' as const } } : {})
-      },
-      { timeout: this.timeoutMs, maxRetries: 1 }
+    // Prompts and completions are never recorded; only model, sizes and token usage.
+    return traced(
+      `chat ${this.name}`,
+      { 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': this.name },
+      async (span) => {
+        const response = await this.client.chat.completions.create(
+          {
+            model: this.name,
+            messages: request.messages,
+            ...(request.maxTokens ? { max_completion_tokens: request.maxTokens } : {}),
+            ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+            ...(request.json ? { response_format: { type: 'json_object' as const } } : {})
+          },
+          { timeout: this.timeoutMs, maxRetries: 1 }
+        );
+        const result = {
+          content: response.choices[0]?.message?.content ?? '',
+          model: response.model,
+          inputTokens: response.usage?.prompt_tokens ?? 0,
+          outputTokens: response.usage?.completion_tokens ?? 0
+        };
+        span.setAttributes({
+          'gen_ai.response.model': result.model,
+          'gen_ai.usage.input_tokens': result.inputTokens,
+          'gen_ai.usage.output_tokens': result.outputTokens
+        });
+        recordModelTokens(this.name, result.inputTokens, result.outputTokens);
+        return result;
+      }
     );
-    return {
-      content: response.choices[0]?.message?.content ?? '',
-      model: response.model,
-      inputTokens: response.usage?.prompt_tokens ?? 0,
-      outputTokens: response.usage?.completion_tokens ?? 0
-    };
   }
 }
 

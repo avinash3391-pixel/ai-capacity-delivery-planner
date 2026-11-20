@@ -7,7 +7,7 @@ import type { AuditLog, RateLimiter } from '@planner/data';
 import { knowledgeCorpus } from '@planner/fixtures';
 import { createKnowledgeRuntime } from '@planner/knowledge';
 import { DEFAULT_EPIC_ID } from '@planner/planning';
-import { loadConfig, type AppConfig } from '@planner/platform';
+import { countEvent, loadConfig, traced, type AppConfig } from '@planner/platform';
 import {
   Command,
   createPlannerGraph,
@@ -157,8 +157,21 @@ export class CapacityPlannerAgent {
   async respondDetailed(message: string, options: RespondOptions = {}): Promise<AgentReply> {
     const threadId = options.threadId ?? randomUUID();
     const config = { configurable: { thread_id: threadId, principal: options.principal ?? LOCAL_PRINCIPAL } };
-    await this.graph.invoke({ question: message.trim() }, config);
-    return this.reply(config);
+    return traced('assistant.turn', {}, async (span) => {
+      await this.graph.invoke({ question: message.trim() }, config);
+      const reply = await this.reply(config);
+      const outcome = {
+        intent: reply.intent ?? 'unknown',
+        routed_by: reply.routedBy ?? 'unknown',
+        used_model: reply.usedModel,
+        verdict: reply.verdict ?? 'none',
+        validation: reply.issues.length ? 'issues' : 'clean',
+        approval: reply.pendingApproval ? 'pending' : 'none'
+      };
+      span.setAttributes(Object.fromEntries(Object.entries(outcome).map(([key, value]) => [`planner.${key}`, value])));
+      countEvent('assistant.turn', outcome);
+      return reply;
+    });
   }
 
   async resolveApproval(

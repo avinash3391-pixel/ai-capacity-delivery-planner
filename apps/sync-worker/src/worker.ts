@@ -7,6 +7,7 @@ import {
   type DataPlatform
 } from '@planner/data';
 import type { DeliveryPlan, Risk } from '@planner/domain';
+import { traced } from '@planner/platform';
 
 export interface PlanAlert {
   teamId: string;
@@ -85,27 +86,35 @@ export function createSyncWorker(options: SyncWorkerOptions) {
     return alerts;
   }
 
-  /** Consumers are idempotent: a redelivered message id is processed once. */
+  /** Consumers are idempotent: a redelivered message id is processed once; a failed attempt frees its claim. */
   async function handle(message: BusMessage) {
     if (message.teamId !== teamId) return;
-    if (!(await platform.idempotency.claim(`bus:${message.id}`, 86_400))) return;
-    switch (message.topic) {
-      case 'source.changed':
-        await reconcile();
-        break;
-      case 'snapshot.recompute':
-        await recompute();
-        break;
-      case 'alerts.evaluate':
-        await evaluateAlerts(String(message.payload.inputHash ?? ''));
-        break;
-      case 'knowledge.ingest':
-        await options.ingestKnowledge?.();
-        break;
-      default:
-        break;
-    }
-    await dispatchOutbox(platform.outbox, platform.bus);
+    const key = `bus:${message.id}`;
+    if (!(await platform.idempotency.claim(key, 86_400))) return;
+    await traced(`worker ${message.topic}`, { 'messaging.message.id': message.id }, async () => {
+      try {
+        switch (message.topic) {
+          case 'source.changed':
+            await reconcile();
+            break;
+          case 'snapshot.recompute':
+            await recompute();
+            break;
+          case 'alerts.evaluate':
+            await evaluateAlerts(String(message.payload.inputHash ?? ''));
+            break;
+          case 'knowledge.ingest':
+            await options.ingestKnowledge?.();
+            break;
+          default:
+            break;
+        }
+        await dispatchOutbox(platform.outbox, platform.bus);
+      } catch (error) {
+        await platform.idempotency.release(key);
+        throw error;
+      }
+    });
   }
 
   return { reconcile, recompute, evaluateAlerts, handle };

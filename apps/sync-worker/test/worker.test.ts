@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MockPlanningDatasetProvider } from '@planner/connectors';
-import { createMemoryDataPlatform, type MemoryAuditLog } from '@planner/data';
+import { createMemoryDataPlatform, plannerSubscriptions, type MemoryAuditLog } from '@planner/data';
 import { createWebhookServer, verifyJiraSignature } from '../src/webhooks.js';
 import { createSyncWorker, type PlanAlert } from '../src/worker.js';
 
@@ -55,7 +55,8 @@ describe('sync worker', () => {
       source: 'MOCK',
       alerts: { send: async (alerts) => void sent.push(...alerts) }
     });
-    await platform.bus.subscribe('snapshot-recompute', worker.handle);
+    for (const subscription of Object.keys(plannerSubscriptions))
+      await platform.bus.subscribe(subscription, worker.handle);
 
     await worker.reconcile();
     await worker.reconcile();
@@ -70,5 +71,37 @@ describe('sync worker', () => {
         `phoenix/${(await platform.datasets.latestDataset('phoenix'))?.inputHash}.json`
       )
     ).toBeDefined();
+  });
+
+  it('routes each topic to one subscription and reprocesses a message after a failed attempt', async () => {
+    const platform = createMemoryDataPlatform();
+    let attempts = 0;
+    const worker = createSyncWorker({
+      platform,
+      live: new MockPlanningDatasetProvider(),
+      teamId: 'phoenix',
+      epicId: 'PDS-117632',
+      source: 'MOCK',
+      ingestKnowledge: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('index unavailable');
+      }
+    });
+    const received: string[] = [];
+    for (const subscription of Object.keys(plannerSubscriptions)) {
+      await platform.bus.subscribe(subscription, async (message) => {
+        received.push(subscription);
+        await worker.handle(message);
+      });
+    }
+    const message = { id: 'm-1', topic: 'knowledge.ingest' as const, teamId: 'phoenix', payload: {} };
+
+    await expect(worker.handle(message)).rejects.toThrow('index unavailable');
+    await worker.handle(message);
+    await worker.handle(message);
+    expect(attempts).toBe(2);
+
+    await platform.bus.publish({ ...message, id: 'm-2' });
+    expect(received).toEqual(['knowledge-ingest']);
   });
 });
