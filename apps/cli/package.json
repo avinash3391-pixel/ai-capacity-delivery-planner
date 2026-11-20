@@ -1,0 +1,25 @@
+{
+  "name": "@planner/cli",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "tsx src/cli.ts",
+    "check:jira": "tsx src/jira-check.ts",
+    "check:jira:details": "tsx src/jira-check.ts --details",
+    "check:workday": "tsx src/workday-check.ts",
+    "check:integrations": "tsx src/integration-check.ts",
+    "build": "node ../../scripts/build-app.mjs"
+  },
+  "buildEntries": [
+    "src/cli.ts",
+    "src/jira-check.ts",
+    "src/workday-check.ts",
+    "src/integration-check.ts"
+  ],
+  "dependencies": {
+    "@planner/connectors": "*",
+    "@planner/intelligence": "*",
+    "@planner/platform": "*"
+  }
+}

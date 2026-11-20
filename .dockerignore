@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/dist
+**/coverage
+.turbo
+.env
+.env.*
+*.pptx
+*.docx
+*.log
+devTools
+playwright-report
+test-results
+apps/forecast-service/.venv
+apps/forecast-service/**/__pycache__

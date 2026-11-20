@@ -1,0 +1,16 @@
+{
+  "name": "@planner/teams-bot",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "node ../../scripts/build-app.mjs"
+  },
+  "dependencies": {
+    "@microsoft/teams.apps": "^2.0.14",
+    "@planner/intelligence": "*",
+    "@planner/platform": "*"
+  }
+}

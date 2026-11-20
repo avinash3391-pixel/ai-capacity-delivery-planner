@@ -1,0 +1,13 @@
+{
+  "name": "@planner/platform",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./load-env": "./src/load-env.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

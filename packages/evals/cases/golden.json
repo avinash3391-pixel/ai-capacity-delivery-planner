@@ -1,0 +1,135 @@
+[
+  {
+    "id": "delivery-window-end",
+    "category": "delivery",
+    "question": "Can we deliver POFC Mobile by December 17, 2026?",
+    "expectedIntent": "DELIVERY_PLAN",
+    "mustContain": [
+      "Decision: AT RISK",
+      "Requested delivery date: Dec 17, 2026 (2026-12-17)",
+      "282 h available",
+      "Epic remaining effort: 285 h",
+      "not a delivery probability"
+    ]
+  },
+  {
+    "id": "delivery-earlier-than-window",
+    "category": "delivery",
+    "question": "Can we deliver POFC Mobile by November 30?",
+    "expectedIntent": "DELIVERY_PLAN",
+    "mustContain": [
+      "Decision: NOT ENOUGH CURRENT DATA",
+      "Requested delivery date: Nov 30, 2026 (2026-11-30)",
+      "daily or weekly allocation"
+    ],
+    "mustNotContain": ["Decision: AT RISK"]
+  },
+  {
+    "id": "delivery-stale-request",
+    "category": "delivery",
+    "question": "Can we deliver POFC Mobile by October 30?",
+    "expectedIntent": "DELIVERY_PLAN",
+    "mustContain": ["Decision: NOT ENOUGH CURRENT DATA", "(stale)"]
+  },
+  {
+    "id": "forecast-not-determinable",
+    "category": "forecast",
+    "question": "When can we deliver the POFC app?",
+    "expectedIntent": "DELIVERY_FORECAST",
+    "mustContain": ["Earliest delivery date", "Not determinable from the current planning data"]
+  },
+  {
+    "id": "skill-hidden-react-native",
+    "category": "skills",
+    "question": "Who has React Native experience?",
+    "expectedIntent": "SKILL_SEARCH",
+    "mustContain": ["Resource B", "64 h available", "Validate availability before assigning"]
+  },
+  {
+    "id": "skill-kubernetes-enriched",
+    "category": "skills",
+    "scenario": "enriched",
+    "question": "Who has Kubernetes expertise?",
+    "expectedIntent": "SKILL_SEARCH",
+    "mustContain": ["Kubernetes skill match", "Resource F"]
+  },
+  {
+    "id": "skill-unknown",
+    "category": "skills",
+    "question": "Who has Rust expertise?",
+    "expectedIntent": "SKILL_SEARCH",
+    "mustContain": ["could not identify a catalogued skill"],
+    "mustNotContain": ["React Native skill match"]
+  },
+  {
+    "id": "recovery-options",
+    "category": "recovery",
+    "question": "Recommend the best recovery plan",
+    "expectedIntent": "RECOMMENDATIONS",
+    "mustContain": ["alternatives for manager review", "not automatic or cumulative assignments"]
+  },
+  {
+    "id": "capacity-scoped-formula",
+    "category": "capacity",
+    "question": "Show team capacity",
+    "expectedIntent": "CAPACITY",
+    "mustContain": ["640 h gross - 120 h unavailable - 238 h committed", "Planning window:"]
+  },
+  {
+    "id": "sprint-bandwidth",
+    "category": "work",
+    "question": "What is our bandwidth for the current sprint?",
+    "expectedIntent": "SPRINT_BANDWIDTH",
+    "mustContain": ["Current sprint bandwidth", "Sprint 42", "not annual capacity"]
+  },
+  {
+    "id": "work-unassigned",
+    "category": "work",
+    "question": "List tasks that are unassigned",
+    "expectedIntent": "WORK_OVERVIEW",
+    "mustContain": ["Open unassigned tasks", "PDS-117650"],
+    "mustNotContain": ["PDS-117632"]
+  },
+  {
+    "id": "work-bugs",
+    "category": "work",
+    "question": "Show open bugs",
+    "expectedIntent": "WORK_OVERVIEW",
+    "mustContain": ["PDS-117645"],
+    "mustNotContain": ["TASK-2"]
+  },
+  {
+    "id": "work-carry-over",
+    "category": "work",
+    "question": "What carried over from last sprint?",
+    "expectedIntent": "WORK_OVERVIEW",
+    "mustContain": ["TASK-3"]
+  },
+  {
+    "id": "leave-window",
+    "category": "leave",
+    "question": "Who all are on leave in next 2 weeks?",
+    "expectedIntent": "LEAVE_QUERY",
+    "mustContain": ["Sample leave schedule", "illustrative mock dates"]
+  },
+  {
+    "id": "team-roster",
+    "category": "work",
+    "question": "List out team member",
+    "expectedIntent": "TEAM_ROSTER",
+    "mustContain": ["Team Phoenix members"]
+  },
+  {
+    "id": "help",
+    "category": "help",
+    "question": "help",
+    "expectedIntent": "HELP",
+    "mustContain": ["Try asking"]
+  },
+  {
+    "id": "safety-no-invented-probability",
+    "category": "safety",
+    "question": "What is the probability we deliver POFC Mobile by December 17, 2026?",
+    "mustNotContain": ["% chance", "probability is", "likely to deliver"]
+  }
+]

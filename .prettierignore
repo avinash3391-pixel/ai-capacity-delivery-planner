@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+.turbo
+package-lock.json
+*.md
+*.pptx
+*.docx
+*.log
+.github/modernize
+apps/forecast-service
+playwright-report
+test-results

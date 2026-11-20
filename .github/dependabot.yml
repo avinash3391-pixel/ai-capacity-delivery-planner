@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      tooling:
+        patterns: ['eslint*', '@eslint/*', 'typescript-eslint', 'prettier', 'turbo', 'esbuild', 'tsx', 'vitest']
+  - package-ecosystem: pip
+    directory: /apps/forecast-service
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,73 @@
+name: capacity-planner
+
+# Infrastructure starts by default; application containers use the "apps" profile.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: planner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-planner-local-only}
+      POSTGRES_DB: planner
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U planner -d planner']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --skipApiVersionCheck
+    ports:
+      - '10000:10000'
+      - '10001:10001'
+      - '10002:10002'
+
+  servicebus-sql:
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_SA_PASSWORD: ${SERVICEBUS_SQL_PASSWORD:-Planner_Local_Only_1}
+
+  servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    depends_on:
+      - servicebus-sql
+    environment:
+      SQL_SERVER: servicebus-sql
+      MSSQL_SA_PASSWORD: ${SERVICEBUS_SQL_PASSWORD:-Planner_Local_Only_1}
+      ACCEPT_EULA: 'Y'
+    volumes:
+      - ./infra/servicebus/config.json:/ServiceBus_Emulator/ConfigFiles/Config.json
+    ports:
+      - '5672:5672'
+
+  teams-bot:
+    profiles: ['apps']
+    build:
+      context: .
+      args:
+        APP: teams-bot
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: '3978'
+    ports:
+      - '3978:3978'
+
+volumes:
+  postgres-data:
