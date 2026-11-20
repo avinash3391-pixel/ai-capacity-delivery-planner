@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import type { PlanningDataset } from '@planner/domain';
@@ -13,11 +14,15 @@ import type {
 } from './ports.js';
 import { datasetHash } from './snapshots.js';
 
-const migrationsFolder = fileURLToPath(new URL('../migrations/', import.meta.url));
+/** Bundled apps and migration jobs set MIGRATIONS_DIR; source runs use the package folder. */
+function migrationsFolder(): string {
+  return process.env.MIGRATIONS_DIR ?? fileURLToPath(new URL('../migrations/', import.meta.url).href);
+}
 
 async function migrationFiles(direction: 'up' | 'down') {
-  const files = (await readdir(migrationsFolder)).filter((file) => file.endsWith(`.${direction}.sql`)).sort();
-  return files.map((file) => ({ version: file.split('_')[0], file }));
+  const folder = migrationsFolder();
+  const files = (await readdir(folder)).filter((file) => file.endsWith(`.${direction}.sql`)).sort();
+  return files.map((file) => ({ version: file.split('_')[0], path: join(folder, file) }));
 }
 
 /** Applies pending migrations in order, each in its own transaction. */
@@ -29,10 +34,10 @@ export async function migrateUp(pool: pg.Pool): Promise<string[]> {
     (await pool.query<{ version: string }>('SELECT version FROM schema_migrations')).rows.map((row) => row.version)
   );
   const done: string[] = [];
-  for (const { version, file } of await migrationFiles('up')) {
+  for (const { version, path } of await migrationFiles('up')) {
     if (applied.has(version)) continue;
     await inTransaction(pool, async (client) => {
-      await client.query(await readFile(`${migrationsFolder}${file}`, 'utf8'));
+      await client.query(await readFile(path, 'utf8'));
       await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
     });
     done.push(version);
@@ -44,14 +49,14 @@ export async function migrateUp(pool: pg.Pool): Promise<string[]> {
 export async function migrateDown(pool: pg.Pool, toVersion = '0000'): Promise<string[]> {
   const applied = (await pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version DESC'))
     .rows;
-  const downFiles = new Map((await migrationFiles('down')).map((entry) => [entry.version, entry.file]));
+  const downFiles = new Map((await migrationFiles('down')).map((entry) => [entry.version, entry.path]));
   const reverted: string[] = [];
   for (const { version } of applied) {
     if (version <= toVersion) break;
-    const file = downFiles.get(version);
-    if (!file) throw new Error(`Migration ${version} has no down script.`);
+    const path = downFiles.get(version);
+    if (!path) throw new Error(`Migration ${version} has no down script.`);
     await inTransaction(pool, async (client) => {
-      await client.query(await readFile(`${migrationsFolder}${file}`, 'utf8'));
+      await client.query(await readFile(path, 'utf8'));
       await client.query('DELETE FROM schema_migrations WHERE version = $1', [version]);
     });
     reverted.push(version);
@@ -138,6 +143,30 @@ export class PostgresDatasetStore implements DatasetStore {
 
 export class PostgresAuditLog implements AuditLog {
   constructor(private readonly pool: pg.Pool) {}
+
+  async recent(teamId: string, limit: number) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<{
+        team_id: string;
+        actor: string;
+        action: string;
+        subject: string | null;
+        details: Record<string, unknown>;
+        occurred_at: Date;
+      }>(
+        'SELECT team_id, actor, action, subject, details, occurred_at FROM audit_events WHERE team_id = $1 ORDER BY id DESC LIMIT $2',
+        [teamId, limit]
+      );
+      return result.rows.map((row) => ({
+        teamId: row.team_id,
+        actor: row.actor,
+        action: row.action,
+        subject: row.subject ?? undefined,
+        details: row.details,
+        occurredAt: row.occurred_at.toISOString()
+      }));
+    });
+  }
 
   async append(event: AuditEventInput) {
     await withTeam(this.pool, event.teamId, (client) =>

@@ -51,6 +51,15 @@ export class MemoryAuditLog implements AuditLog {
   async append(event: AuditEventInput) {
     this.events.push({ ...structuredClone(event), occurredAt: new Date().toISOString() });
   }
+
+  async recent(teamId: string, limit: number) {
+    return structuredClone(
+      this.events
+        .filter((event) => event.teamId === teamId)
+        .slice(-limit)
+        .reverse()
+    );
+  }
 }
 
 export class MemoryOutbox implements Outbox {

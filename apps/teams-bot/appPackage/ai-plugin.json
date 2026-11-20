@@ -1,0 +1,42 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/plugin/v2.2/schema.json",
+  "schema_version": "v2.2",
+  "name_for_human": "Capacity Planner",
+  "namespace": "capacityplanner",
+  "description_for_human": "Delivery assessments, capacity, skills, scenarios and recovery options from the planning engine.",
+  "functions": [
+    {
+      "name": "getAssessment",
+      "description": "Validated delivery assessment for a target date (TARGET_DATE) or the earliest calculable completion (DELIVERY_FORECAST)."
+    },
+    {
+      "name": "getCapacity",
+      "description": "Team capacity equation and skill-aware coverage for the planning window."
+    },
+    { "name": "findSkills", "description": "People with a skill, ranked by qualification and evidence, with reasons." },
+    {
+      "name": "getRecommendations",
+      "description": "Recovery options evaluated through the scenario engine, with effects and trade-offs."
+    },
+    {
+      "name": "simulateScenario",
+      "description": "What-if comparison of scenario operations (leave, deferral, added capacity) against the baseline."
+    },
+    { "name": "getDataHealth", "description": "As-of date, refresh times and source health." }
+  ],
+  "runtimes": [
+    {
+      "type": "OpenApi",
+      "auth": { "type": "OAuthPluginVault", "reference_id": "${{OAUTH_REFERENCE_ID}}" },
+      "spec": { "url": "openapi.json" },
+      "run_for_functions": [
+        "getAssessment",
+        "getCapacity",
+        "findSkills",
+        "getRecommendations",
+        "simulateScenario",
+        "getDataHealth"
+      ]
+    }
+  ]
+}

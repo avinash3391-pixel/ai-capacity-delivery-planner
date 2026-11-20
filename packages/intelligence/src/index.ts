@@ -9,3 +9,4 @@ export * from './mcp-client.js';
 export * from './response-renderer.js';
 export * from './grounding-gate.js';
 export * from './response-reviewer.js';
+export * from './auth.js';

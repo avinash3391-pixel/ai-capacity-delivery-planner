@@ -600,45 +600,26 @@ The planner normally does not need meeting descriptions or leave reasons.
 
 ---
 
-# 18. Intelligence and optional LLM review
+# 18. Intelligence, knowledge and channels
 
-The pre-answer intelligence layer is implemented without an external model. It uses structured evidence to validate dates, planning scope, calculations, references, stale data, and epic effort before formatting a manager response.
+**Intelligence.** A LangGraph orchestrator (`packages/intelligence`) runs guard → route → tools → approval → compose → validate. The deterministic engine owns every number and date; models (Azure AI Foundry, managed identity when `LLM_API_KEY` is empty) only route ambiguous questions, extract what-if operations and reword answers, and every reworded answer passes the grounding gate. Prompt Shields (or the heuristic screen) check user input and retrieved documents. Write actions (Jira comments) need `FEATURE_WRITE_BACK=true` plus explicit human approval per action. With `LLM_ENABLED=false` everything works deterministically.
 
-The optional LLM boundary is intentionally disabled. A provider implementing `ResponseReviewer` can receive only a canonical response and validated `AssessmentEvidence`. It may improve wording, but the protected-fact grounding gate discards output that changes dates, hours, IDs, verdicts, or introduces probability/unsupported certainty. Timeout and provider failure use the deterministic response.
+**Knowledge.** `FEATURE_KNOWLEDGE=true` indexes policies, ADRs and runbooks (repository Markdown, Confluence, SharePoint, Jira text) with hybrid search and per-document ACLs. Results are cited, non-authoritative context.
 
-A future conversational LLM can receive controlled tools such as:
+**Channels** — all use the same tool registry, RBAC (VIEWER, TEAM_LEAD, MANAGER, PROGRAM, ADMIN) and audit log:
 
-```text
-get_delivery_plan
-get_team_capacity
-find_skilled_resources
-get_delivery_risks
-compare_scenarios
-simulate_resource_change
-simulate_scope_change
-```
+| Channel                  | Start                                              | Notes                                                                                                                                       |
+| ------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Teams bot                | `npm run dev`                                      | Adaptive Cards, approvals, feedback. App package: `apps/teams-bot/appPackage` (bot, dashboard tab, SSO, Microsoft 365 Copilot agent).      |
+| Planning API             | `npm run start -w @planner/planning-api`           | `http://localhost:8090`, OpenAPI at `/openapi.json`. Entra ID JWT (`API_AUTH_MODE=entra`), ETags, `Idempotency-Key`, CSV/PowerPoint export. |
+| Dashboard                | `npm run dev -w @planner/web`                      | `http://localhost:5173` (proxies `/v1` to the API). MSAL in the browser, Teams SSO inside the Teams tab.                                    |
+| MCP server               | `npm run start -w @planner/mcp-server [-- --http]` | stdio for local clients; `--http` serves Streamable HTTP at `/mcp` (port 8091) for Copilot Studio, with Entra auth.                         |
+| CLI                      | `npm run demo -w @planner/cli -- --help`           | Interactive, `--ask "<question>"`, `--list-tools`, `--tool <name> --input '<json>'` (read-only).                                            |
+| Microsoft 365 Copilot    | Teams app package                                  | Declarative agent + API plugin over the planning API (`declarativeAgent.json`, `ai-plugin.json`, `openapi.json`).                            |
 
-The LLM's responsibilities:
+Containers: `docker compose --profile apps up --build` starts the API (8090), MCP server (8091), dashboard (8080), Teams bot (3978), sync worker (8081) and forecast service (8082).
 
-- understand the manager's question,
-- select the correct planning tools,
-- ask for only genuinely missing business context,
-- summarize results,
-- explain trade-offs,
-- support follow-up conversation.
-
-The LLM must **not** directly calculate resource capacity, decide feasibility, replace missing data, invent a forecast, or create a probability.
-
-Reserved variables:
-
-```env
-LLM_ENABLED=false
-AZURE_OPENAI_ENDPOINT=
-AZURE_OPENAI_API_KEY=
-AZURE_OPENAI_DEPLOYMENT=
-```
-
-Keep `LLM_ENABLED=false` until an actual `ResponseReviewer` provider is configured and tested. For production, store secrets in **Azure Key Vault** and use managed identities rather than checked-in `.env` files.
+Dashboard end-to-end tests: `npx playwright install chromium` once, then `npm run e2e -w @planner/web`.
 
 ---
 

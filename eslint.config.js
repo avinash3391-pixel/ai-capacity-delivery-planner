@@ -12,8 +12,8 @@ export default defineConfig(
     '**/.turbo/**',
     'apps/forecast-service/**',
     '.github/modernize/**',
-    'playwright-report/**',
-    'test-results/**'
+    '**/playwright-report/**',
+    '**/test-results/**'
   ]),
   js.configs.recommended,
   tseslint.configs.strict,
@@ -30,6 +30,10 @@ export default defineConfig(
       eqeqeq: ['error', 'always'],
       'no-console': 'off'
     }
+  },
+  {
+    files: ['apps/web/src/**', 'apps/web/test/**'],
+    languageOptions: { globals: { ...globals.browser } }
   },
   prettier
 );

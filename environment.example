@@ -114,3 +114,26 @@ CONFLUENCE_EMAIL=
 CONFLUENCE_API_TOKEN=
 CONFLUENCE_SPACE_IDS=
 SHAREPOINT_DRIVE_ID=
+
+# Channels (Phase 7). Planning API and MCP server. "dev" auth reads x-dev-user / x-dev-roles headers and is refused
+# in production; "entra" validates Entra ID access tokens (audience = the API app registration).
+API_PORT=8090
+API_AUTH_MODE=dev
+ENTRA_TENANT_ID=
+ENTRA_API_AUDIENCE=
+# Comma-separated browser origins allowed to call the API (the dashboard, Teams tab host).
+API_ALLOWED_ORIGINS=http://localhost:5173
+API_PUBLIC_URL=
+# Streamable HTTP MCP endpoint (/mcp) for Copilot Studio and other MCP clients: npm run start -w @planner/mcp-server -- --http
+MCP_PORT=8091
+DASHBOARD_URL=
+# Teams roles: default role for unmapped users, plus JSON overrides keyed by Entra object id (aadObjectId),
+# for example {"00000000-0000-0000-0000-000000000001":["MANAGER"]}
+TEAMS_DEFAULT_ROLE=TEAM_LEAD
+TEAMS_ROLE_ASSIGNMENTS=
+# Dashboard build settings (apps/web, public values only; MSAL uses PKCE). Leave the Entra values empty for local dev auth.
+VITE_API_URL=
+VITE_ENTRA_CLIENT_ID=
+VITE_ENTRA_TENANT_ID=
+VITE_API_SCOPE=
+VITE_TEAM_ID=phoenix

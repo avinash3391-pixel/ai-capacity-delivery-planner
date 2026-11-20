@@ -39,6 +39,7 @@ export interface AuditEventInput {
 
 export interface AuditLog {
   append(event: AuditEventInput): Promise<void>;
+  recent(teamId: string, limit: number): Promise<(AuditEventInput & { occurredAt: string })[]>;
 }
 
 export interface OutboxEntry {

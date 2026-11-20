@@ -74,7 +74,7 @@ services:
     build:
       context: apps/forecast-service
     ports:
-      - '8080:8080'
+      - '8082:8080'
 
   sync-worker:
     profiles: ['apps']
@@ -95,6 +95,54 @@ services:
       - servicebus
     ports:
       - '8081:8081'
+
+  planning-api:
+    profiles: ['apps']
+    build:
+      context: .
+      args:
+        APP: planning-api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: '8090'
+      API_PORT: '8090'
+      HEALTHCHECK_PATH: /v1/health
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - '8090:8090'
+
+  mcp-server:
+    profiles: ['apps']
+    build:
+      context: .
+      args:
+        APP: mcp-server
+    command: ['node', 'dist/index.js', '--http']
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: '8091'
+      MCP_PORT: '8091'
+      HEALTHCHECK_PATH: /healthz
+    ports:
+      - '8091:8091'
+
+  web:
+    profiles: ['apps']
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_UPSTREAM: http://planning-api:8090
+    depends_on:
+      - planning-api
+    ports:
+      - '8080:8080'
 
 volumes:
   postgres-data:

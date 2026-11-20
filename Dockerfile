@@ -22,9 +22,11 @@ FROM node:${NODE_VERSION} AS runtime
 ARG APP
 ENV NODE_ENV=production \
     PORT=3978 \
-    HEALTHCHECK_PATH=/
+    HEALTHCHECK_PATH=/ \
+    MIGRATIONS_DIR=/srv/migrations
 WORKDIR /srv
 COPY --from=prod-deps --chown=node:node /repo/node_modules ./node_modules
+COPY --from=build --chown=node:node /repo/packages/data/migrations ./migrations
 COPY --from=build --chown=node:node /repo/apps/${APP}/dist ./dist
 USER node
 EXPOSE 3978

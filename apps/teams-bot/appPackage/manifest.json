@@ -1,0 +1,57 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.19",
+  "version": "1.0.0",
+  "id": "${{TEAMS_APP_ID}}",
+  "developer": {
+    "name": "Engineering Planning",
+    "websiteUrl": "${{DASHBOARD_URL}}",
+    "privacyUrl": "${{DASHBOARD_URL}}/privacy",
+    "termsOfUseUrl": "${{DASHBOARD_URL}}/terms"
+  },
+  "name": { "short": "Capacity Planner", "full": "AI Capacity & Delivery Planner" },
+  "description": {
+    "short": "Evidence-based delivery, capacity and skills answers for engineering managers.",
+    "full": "Ask whether a date is achievable, where skills fall short, what a scenario would change and which recovery options work. Every number comes from a deterministic planning engine; write actions need explicit approval."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#1F3864",
+  "bots": [
+    {
+      "botId": "${{BOT_ID}}",
+      "scopes": ["personal", "team", "groupChat"],
+      "supportsFiles": false,
+      "isNotificationOnly": false,
+      "commandLists": [
+        {
+          "scopes": ["personal", "team", "groupChat"],
+          "commands": [
+            { "title": "Can we deliver by", "description": "Assess a target date, for example December 17" },
+            { "title": "When can we deliver", "description": "Earliest calculable completion and its drivers" },
+            { "title": "Show team capacity", "description": "Capacity equation and skill coverage" },
+            { "title": "Recommend recovery", "description": "Evaluated recovery options with trade-offs" },
+            { "title": "What if", "description": "Simulate leave, deferrals or added capacity" }
+          ]
+        }
+      ]
+    }
+  ],
+  "staticTabs": [
+    {
+      "entityId": "dashboard",
+      "name": "Dashboard",
+      "contentUrl": "${{DASHBOARD_URL}}/?inTeams=true",
+      "websiteUrl": "${{DASHBOARD_URL}}",
+      "scopes": ["personal"]
+    }
+  ],
+  "permissions": ["identity", "messageTeamMembers"],
+  "validDomains": ["${{DASHBOARD_DOMAIN}}"],
+  "webApplicationInfo": {
+    "id": "${{AAD_APP_CLIENT_ID}}",
+    "resource": "api://${{DASHBOARD_DOMAIN}}/${{AAD_APP_CLIENT_ID}}"
+  },
+  "copilotAgents": {
+    "declarativeAgents": [{ "id": "capacityPlanner", "file": "declarativeAgent.json" }]
+  }
+}

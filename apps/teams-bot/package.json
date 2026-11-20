@@ -10,7 +10,10 @@
   },
   "dependencies": {
     "@microsoft/teams.apps": "^2.0.14",
+    "@planner/connectors": "^0.2.0",
+    "@planner/data": "^0.3.0",
     "@planner/intelligence": "*",
+    "@planner/planning": "^0.2.0",
     "@planner/platform": "*"
   }
 }

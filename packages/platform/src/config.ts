@@ -109,6 +109,17 @@ export const environmentSchema = z
     CONFLUENCE_API_TOKEN: text.optional(),
     CONFLUENCE_SPACE_IDS: text.optional(),
     SHAREPOINT_DRIVE_ID: text.optional(),
+
+    API_PORT: z.coerce.number().int().min(1).max(65_535).default(8090),
+    API_AUTH_MODE: lowerEnum(['entra', 'dev']).default('dev'),
+    ENTRA_TENANT_ID: text.optional(),
+    ENTRA_API_AUDIENCE: text.optional(),
+    API_ALLOWED_ORIGINS: text.optional(),
+    API_PUBLIC_URL: z.url().optional(),
+    MCP_PORT: z.coerce.number().int().min(1).max(65_535).default(8091),
+    DASHBOARD_URL: z.url().optional(),
+    TEAMS_DEFAULT_ROLE: upperEnum(['ADMIN', 'PROGRAM', 'MANAGER', 'TEAM_LEAD', 'VIEWER']).default('TEAM_LEAD'),
+    TEAMS_ROLE_ASSIGNMENTS: text.optional(),
     FEATURE_WRITE_BACK: flag(false),
     FEATURE_MEETING_LOAD: flag(false),
     FEATURE_KNOWLEDGE: flag(false),
@@ -144,6 +155,14 @@ export const environmentSchema = z
     }
     if (env.FEATURE_FORECAST_SERVICE) requireKeys(['FORECAST_SERVICE_URL'], 'FEATURE_FORECAST_SERVICE=true');
     if (env.DATA_STORE === 'postgres') requireKeys(['DATABASE_URL'], 'DATA_STORE=postgres');
+    if (env.API_AUTH_MODE === 'entra') requireKeys(['ENTRA_TENANT_ID', 'ENTRA_API_AUDIENCE'], 'API_AUTH_MODE=entra');
+    if (env.NODE_ENV === 'production' && env.API_AUTH_MODE === 'dev') {
+      context.addIssue({
+        code: 'custom',
+        path: ['API_AUTH_MODE'],
+        message: 'API_AUTH_MODE=dev is not allowed in production.'
+      });
+    }
     if (env.FEATURE_MEETING_LOAD) requireKeys(['GRAPH_TENANT_ID', 'GRAPH_CLIENT_ID'], 'FEATURE_MEETING_LOAD=true');
     if (env.LLM_ENABLED) {
       requireKeys(['LLM_SPECIALIST_MODEL'], 'LLM_ENABLED=true');
@@ -155,6 +174,17 @@ export const environmentSchema = z
         JSON.parse(env.MCP_SERVERS);
       } catch {
         context.addIssue({ code: 'custom', path: ['MCP_SERVERS'], message: 'MCP_SERVERS must be a JSON array.' });
+      }
+    }
+    if (env.TEAMS_ROLE_ASSIGNMENTS) {
+      try {
+        JSON.parse(env.TEAMS_ROLE_ASSIGNMENTS);
+      } catch {
+        context.addIssue({
+          code: 'custom',
+          path: ['TEAMS_ROLE_ASSIGNMENTS'],
+          message: 'TEAMS_ROLE_ASSIGNMENTS must be a JSON object.'
+        });
       }
     }
 
@@ -243,6 +273,16 @@ export interface AppConfig {
     sharePointDriveId?: string;
   };
   store: StoreConfig;
+  api: {
+    port: number;
+    authMode: 'entra' | 'dev';
+    entra?: { tenantId: string; audience: string };
+    allowedOrigins: string[];
+    publicUrl?: string;
+    mcpPort: number;
+    dashboardUrl?: string;
+  };
+  teams: { defaultRole: string; roleAssignments: Record<string, string[]> };
   flags: FeatureFlags;
 }
 
@@ -416,6 +456,27 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
             blobAccountUrl: env.BLOB_ACCOUNT_URL
           }
         : { kind: 'memory' },
+    api: {
+      port: env.API_PORT,
+      authMode: env.API_AUTH_MODE,
+      entra:
+        env.ENTRA_TENANT_ID && env.ENTRA_API_AUDIENCE
+          ? { tenantId: env.ENTRA_TENANT_ID, audience: env.ENTRA_API_AUDIENCE }
+          : undefined,
+      allowedOrigins: (env.API_ALLOWED_ORIGINS ?? '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+      publicUrl: env.API_PUBLIC_URL,
+      mcpPort: env.MCP_PORT,
+      dashboardUrl: env.DASHBOARD_URL
+    },
+    teams: {
+      defaultRole: env.TEAMS_DEFAULT_ROLE,
+      roleAssignments: env.TEAMS_ROLE_ASSIGNMENTS
+        ? (JSON.parse(env.TEAMS_ROLE_ASSIGNMENTS) as Record<string, string[]>)
+        : {}
+    },
     flags: {
       llm: env.LLM_ENABLED,
       writeBack: env.FEATURE_WRITE_BACK,

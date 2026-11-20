@@ -13,7 +13,8 @@ import {
   createPlannerGraph,
   type ApprovalDecision,
   type ApprovalRequest,
-  type PlannerGraph
+  type PlannerGraph,
+  type PlannerGraphDependencies
 } from './graph.js';
 import { AzurePromptShield, HeuristicPromptShield, type PromptShield } from './guardrails.js';
 import { createModelSet, type ModelSet } from './llm.js';
@@ -58,7 +59,8 @@ export interface AgentReply {
 /** Local CLI and demo identity; hosted channels must pass the signed-in user's principal. */
 export const LOCAL_PRINCIPAL: Principal = { userId: 'local-user', roles: ['MANAGER'], teamIds: ['*'] };
 
-function defaultEpicId(config: AppConfig): string {
+/** The epic every channel plans by default (mock data always uses the demo epic). */
+export function defaultEpicId(config: AppConfig): string {
   return config.data.source === 'real' ? (config.planning.epicId ?? DEFAULT_EPIC_ID) : DEFAULT_EPIC_ID;
 }
 
@@ -78,6 +80,7 @@ export async function createCheckpointer(config: AppConfig = loadConfig()): Prom
 
 export class CapacityPlannerAgent {
   private readonly graph: PlannerGraph;
+  private readonly deps: PlannerGraphDependencies;
 
   constructor(
     datasets: PlanningDatasetProvider = createPlanningDatasetProvider(),
@@ -99,7 +102,7 @@ export class CapacityPlannerAgent {
         })
       : undefined;
     const knowledge = options.knowledge ?? runtime;
-    this.graph = createPlannerGraph({
+    this.deps = {
       datasets,
       epicId: epicId ?? defaultEpicId(config),
       registry: options.registry ?? createPlanningTools(),
@@ -120,6 +123,30 @@ export class CapacityPlannerAgent {
               timeoutMs: config.http.timeoutMs
             })
           : undefined)
+    };
+    this.graph = createPlannerGraph(this.deps);
+  }
+
+  /** Tools the principal may call, with JSON schemas. */
+  listTools(principal: Principal = LOCAL_PRINCIPAL) {
+    return this.deps.registry.describe(principal);
+  }
+
+  /**
+   * Direct tool call (CLI, automation) with the assistant's registry, knowledge, RBAC and rate limits.
+   * Write tools stay disabled here: they need the assistant's human-approval step.
+   */
+  async invokeTool(name: string, input: unknown, principal: Principal = LOCAL_PRINCIPAL): Promise<unknown> {
+    const { datasets, registry, epicId, audit, rateLimiter, knowledge, similarWork } = this.deps;
+    return registry.invoke(name, input, {
+      dataset: await datasets.getDataset(),
+      epicId,
+      principal,
+      flags: { writeBack: false },
+      audit,
+      rateLimiter,
+      knowledge,
+      similarWork
     });
   }
 
