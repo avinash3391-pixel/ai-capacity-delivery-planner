@@ -63,6 +63,14 @@ export const environmentSchema = z
     HTTP_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
     FORECAST_SERVICE_URL: z.url().optional(),
 
+    DATA_STORE: lowerEnum(['memory', 'postgres']).default('memory'),
+    DATABASE_URL: text.optional(),
+    REDIS_URL: text.optional(),
+    SERVICEBUS_CONNECTION_STRING: text.optional(),
+    SERVICEBUS_NAMESPACE: text.optional(),
+    BLOB_CONNECTION_STRING: text.optional(),
+    BLOB_ACCOUNT_URL: z.url().optional(),
+
     LLM_ENABLED: flag(false),
     FEATURE_WRITE_BACK: flag(false),
     FEATURE_MEETING_LOAD: flag(false),
@@ -98,6 +106,7 @@ export const environmentSchema = z
       if (env.AHA_ENABLED) requireKeys(['AHA_BASE_URL', 'AHA_API_TOKEN'], 'AHA_ENABLED=true');
     }
     if (env.FEATURE_FORECAST_SERVICE) requireKeys(['FORECAST_SERVICE_URL'], 'FEATURE_FORECAST_SERVICE=true');
+    if (env.DATA_STORE === 'postgres') requireKeys(['DATABASE_URL'], 'DATA_STORE=postgres');
 
     const start = env.PLANNING_WINDOW_START_DATE;
     const end = env.PLANNING_WINDOW_END_DATE;
@@ -166,8 +175,21 @@ export interface AppConfig {
   workday?: WorkdayConfig;
   aha?: AhaConfig;
   forecastService?: { baseUrl: string };
+  store: StoreConfig;
   flags: FeatureFlags;
 }
+
+export type StoreConfig =
+  | { kind: 'memory' }
+  | {
+      kind: 'postgres';
+      databaseUrl: string;
+      redisUrl?: string;
+      serviceBusConnectionString?: string;
+      serviceBusNamespace?: string;
+      blobConnectionString?: string;
+      blobAccountUrl?: string;
+    };
 
 export class ConfigurationError extends Error {
   constructor(readonly issues: string[]) {
@@ -250,6 +272,18 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
         : undefined,
     forecastService:
       env.FEATURE_FORECAST_SERVICE && env.FORECAST_SERVICE_URL ? { baseUrl: env.FORECAST_SERVICE_URL } : undefined,
+    store:
+      env.DATA_STORE === 'postgres' && env.DATABASE_URL
+        ? {
+            kind: 'postgres',
+            databaseUrl: env.DATABASE_URL,
+            redisUrl: env.REDIS_URL,
+            serviceBusConnectionString: env.SERVICEBUS_CONNECTION_STRING,
+            serviceBusNamespace: env.SERVICEBUS_NAMESPACE,
+            blobConnectionString: env.BLOB_CONNECTION_STRING,
+            blobAccountUrl: env.BLOB_ACCOUNT_URL
+          }
+        : { kind: 'memory' },
     flags: {
       llm: env.LLM_ENABLED,
       writeBack: env.FEATURE_WRITE_BACK,

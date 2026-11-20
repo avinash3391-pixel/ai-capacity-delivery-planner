@@ -1,0 +1,25 @@
+{
+  "name": "@planner/data",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.13.1",
+    "@azure/service-bus": "^7.9.5",
+    "@azure/storage-blob": "^12.32.0",
+    "@planner/connectors": "*",
+    "@planner/domain": "*",
+    "@planner/planning": "*",
+    "@planner/platform": "*",
+    "pg": "^8.23.1",
+    "redis": "^6.3.1"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "@types/pg": "^8.23.1",
+    "testcontainers": "^12.2.2"
+  }
+}

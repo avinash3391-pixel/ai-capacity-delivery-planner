@@ -48,3 +48,17 @@ AHA_FEATURE_QUERY=
 # Optional external wording review is intentionally not enabled in this MVP.
 # Deterministic validation and the protected-fact grounding gate always run.
 LLM_ENABLED=false
+# Data platform. memory = all-in-one local mode; postgres = PostgreSQL (+ optional Redis, Service Bus, Blob).
+# Local containers: docker compose up -d (see docker-compose.yml). In Azure, prefer managed identity
+# (SERVICEBUS_NAMESPACE, BLOB_ACCOUNT_URL) over connection strings.
+DATA_STORE=memory
+DATABASE_URL=
+REDIS_URL=
+SERVICEBUS_CONNECTION_STRING=
+SERVICEBUS_NAMESPACE=
+BLOB_CONNECTION_STRING=
+BLOB_ACCOUNT_URL=
+
+# Optional Python forecast service (apps/forecast-service); the TypeScript fallback is always available.
+FEATURE_FORECAST_SERVICE=false
+FORECAST_SERVICE_URL=
