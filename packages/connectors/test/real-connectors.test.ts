@@ -184,7 +184,8 @@ describe('AhaProvider', () => {
         name: 'Mobile checkout',
         jiraIssueId: 'PDS-120851',
         priority: 'HIGH',
-        targetDate: '2026-11-15'
+        targetDate: '2026-11-15',
+        source: { system: 'AHA', recordId: 'APP-10', kind: 'ACTUAL' }
       }
     ]);
     expect(fetchMock.mock.calls[0][1]).toEqual(

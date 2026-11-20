@@ -62,3 +62,19 @@ BLOB_ACCOUNT_URL=
 # Optional Python forecast service (apps/forecast-service); the TypeScript fallback is always available.
 FEATURE_FORECAST_SERVICE=false
 FORECAST_SERVICE_URL=
+
+# Integrations (Phase 4). Jira: Agile board for sprints, story points field, webhook HMAC secret.
+JIRA_BOARD_ID=
+JIRA_STORY_POINTS_FIELD=
+JIRA_WEBHOOK_SECRET=
+# Workday: optional absence report (dates only) and calendar capacity mode (FTE + absences + working calendar).
+WORKDAY_ABSENCE_REPORT_URL=
+WORKDAY_CAPACITY_MODE=aggregate
+# Microsoft Graph team free/busy (opt-in, team-level only; no meeting titles or attendees).
+FEATURE_MEETING_LOAD=false
+GRAPH_TENANT_ID=
+GRAPH_CLIENT_ID=
+GRAPH_CLIENT_SECRET=
+# Sync worker: reconciliation interval and webhook port.
+SYNC_INTERVAL_SECONDS=900
+SYNC_WORKER_PORT=8081

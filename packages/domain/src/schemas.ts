@@ -87,6 +87,11 @@ export const employeeSchema = z.object({
   capacityHours: z.number().nonnegative().optional(),
   unavailableHours: z.number().nonnegative().optional(),
   committedHours: z.number().nonnegative().optional(),
+  managerId: z.string().optional(),
+  /** Identity crosswalk: the same person in Jira, Entra ID and email. */
+  externalIds: z
+    .object({ jira: z.string().optional(), entra: z.string().optional(), email: z.string().optional() })
+    .optional(),
   source: sourceMetadataSchema.optional()
 });
 
@@ -204,6 +209,18 @@ export const planningDatasetSchema = z.object({
   leaveScheduleAvailable: z.boolean().optional(),
   /** Set when an aggregate source (for example Workday committedHours) already includes Jira-tracked work. */
   aggregateCommitmentsIncludeTrackedWork: z.boolean().optional(),
+  /** Team-level average meeting hours per working day (aggregated free/busy, no meeting details). */
+  teamMeetingLoadHoursPerDay: z.number().nonnegative().max(24).optional(),
+  sourceHealth: z
+    .record(
+      z.string(),
+      z.object({
+        status: z.enum(['OK', 'DEGRADED', 'DOWN']),
+        message: z.string().optional(),
+        checkedAt: isoDateTimeSchema.optional()
+      })
+    )
+    .optional(),
   dataSource: z.enum(['MOCK', 'REAL']).optional()
 });
 

@@ -76,5 +76,25 @@ services:
     ports:
       - '8080:8080'
 
+  sync-worker:
+    profiles: ['apps']
+    build:
+      context: .
+      args:
+        APP: sync-worker
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: '8081'
+      SYNC_WORKER_PORT: '8081'
+      HEALTHCHECK_PATH: /healthz
+    depends_on:
+      - postgres
+      - redis
+      - servicebus
+    ports:
+      - '8081:8081'
+
 volumes:
   postgres-data:

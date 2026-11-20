@@ -218,6 +218,9 @@ export function requiredDataActions(issues: ValidationIssue[]): string[] {
       case 'MISSING_WORK_ITEM':
         actions.add('Repair the missing work or dependency reference in the source data.');
         break;
+      case 'SOURCE_UNAVAILABLE':
+        actions.add(`Restore the ${issue.source ?? 'source'} connection, then refresh: ${issue.message}`);
+        break;
       default:
         break;
     }

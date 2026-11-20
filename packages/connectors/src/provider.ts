@@ -1,7 +1,7 @@
-import type { PlanningDataset } from '@planner/domain';
+import type { Employee, PlanningDataset } from '@planner/domain';
 import { mockPlanningDatasets, type MockScenarioName } from '@planner/fixtures';
 import { loadConfig } from '@planner/platform';
-import { AhaProvider, JiraProvider, WorkdayProvider } from './real-connectors.js';
+import { AhaProvider, GraphMeetingLoadProvider, JiraProvider, WorkdayProvider } from './real-connectors.js';
 
 export interface PlanningDatasetProvider {
   getDataset(): Promise<PlanningDataset>;
@@ -21,66 +21,157 @@ export class MockPlanningDatasetProvider implements PlanningDatasetProvider {
   }
 }
 
+type SourceHealth = NonNullable<PlanningDataset['sourceHealth']>;
+
+const reason = (result: PromiseSettledResult<unknown>) =>
+  result.status === 'rejected' ? (result.reason instanceof Error ? result.reason.message : String(result.reason)) : '';
+
+function valueOr<T>(result: PromiseSettledResult<T>, fallback: T): T {
+  return result.status === 'fulfilled' ? result.value : fallback;
+}
+
+export interface EnterpriseProviderConfig {
+  teamId: string;
+  teamName: string;
+  currentSprintName?: string;
+  planningWindow?: PlanningDataset['planningWindow'];
+  cacheTtlMs: number;
+}
+
+/** Every source is fetched independently; a failing source is reported in sourceHealth instead of failing the dataset. */
 export class EnterprisePlanningDatasetProvider implements PlanningDatasetProvider {
   private cached?: { expiresAt: number; dataset: PlanningDataset };
 
   constructor(
-    private readonly config: {
-      teamId: string;
-      teamName: string;
-      currentSprintName?: string;
-      planningWindow?: PlanningDataset['planningWindow'];
-      cacheTtlMs: number;
-    },
+    private readonly config: EnterpriseProviderConfig,
     private readonly jira: JiraProvider,
     private readonly workday: WorkdayProvider,
-    private readonly aha?: AhaProvider
+    private readonly aha?: AhaProvider,
+    private readonly meetingLoad?: GraphMeetingLoadProvider
   ) {}
 
   async getDataset(): Promise<PlanningDataset> {
     if (this.cached && this.cached.expiresAt > Date.now()) return structuredClone(this.cached.dataset);
+    const refreshedAt = new Date().toISOString();
+    const health: SourceHealth = {};
 
-    const [jiraWorkItems, dependencies, allEmployees, portfolioItems] = await Promise.all([
+    const [work, dependencies, completed, sprints, people, portfolio] = await Promise.allSettled([
       this.jira.getWorkItems(),
       this.jira.getDependencies(),
+      this.jira.getCompletedWork(),
+      this.jira.getSprints(),
       this.workday.getEmployeesWithAvailability(),
       this.aha?.getPortfolioItems() ?? Promise.resolve([])
     ]);
+
+    if (work.status === 'rejected') health.jira = { status: 'DOWN', message: reason(work), checkedAt: refreshedAt };
+    else if (dependencies.status === 'rejected' || sprints.status === 'rejected' || completed.status === 'rejected') {
+      health.jira = {
+        status: 'DEGRADED',
+        message: reason(dependencies) || reason(sprints) || reason(completed),
+        checkedAt: refreshedAt
+      };
+    } else if (!work.value.length) {
+      health.jira = {
+        status: 'DEGRADED',
+        message: 'the configured JQL query returned no work items',
+        checkedAt: refreshedAt
+      };
+    } else health.jira = { status: 'OK', checkedAt: refreshedAt };
+
+    const employees = valueOr(people, [] as Employee[]).filter((employee) => employee.teamId === this.config.teamId);
+    if (people.status === 'rejected')
+      health.workday = { status: 'DOWN', message: reason(people), checkedAt: refreshedAt };
+    else if (!employees.length) {
+      health.workday = {
+        status: 'DOWN',
+        message: `no employees found for team ${this.config.teamId}`,
+        checkedAt: refreshedAt
+      };
+    } else health.workday = { status: 'OK', checkedAt: refreshedAt };
+
+    if (this.aha) {
+      health.aha =
+        portfolio.status === 'rejected'
+          ? {
+              status: 'DEGRADED',
+              message: `portfolio priorities not applied: ${reason(portfolio)}`,
+              checkedAt: refreshedAt
+            }
+          : { status: 'OK', checkedAt: refreshedAt };
+    }
+
+    // Jira identifies people by account id; map them to Workday ids through the crosswalk when available.
+    const byJiraId = new Map(
+      employees.flatMap((employee) => (employee.externalIds?.jira ? [[employee.externalIds.jira, employee.id]] : []))
+    );
+    const portfolioItems = valueOr(portfolio, []);
     const portfolioByJiraId = new Map(
       portfolioItems.flatMap((item) => (item.jiraIssueId ? [[item.jiraIssueId.toUpperCase(), item] as const] : []))
     );
-    const workItems = jiraWorkItems.map((item) => {
-      const portfolioItem = portfolioByJiraId.get(item.id.toUpperCase());
-      return portfolioItem
-        ? {
-            ...item,
-            priority: portfolioItem.priority ?? item.priority,
-            targetDate: portfolioItem.targetDate ?? item.targetDate
-          }
-        : item;
+    const workItems = valueOr(work, []).map((item) => {
+      const linked = portfolioByJiraId.get(item.id.toUpperCase());
+      const assignedEmployeeId = item.assignedEmployeeId
+        ? (byJiraId.get(item.assignedEmployeeId) ?? item.assignedEmployeeId)
+        : undefined;
+      return {
+        ...item,
+        assignedEmployeeId,
+        ...(linked
+          ? { priority: linked.priority ?? item.priority, targetDate: linked.targetDate ?? item.targetDate }
+          : {})
+      };
     });
-    const employees = allEmployees.filter((employee) => employee.teamId === this.config.teamId);
-    if (!employees.length) throw new Error(`Workday returned no employees for team ${this.config.teamId}.`);
-    if (!workItems.length) throw new Error('Jira returned no work items for the configured JQL query.');
+    const history = valueOr(completed, []).map((record) => ({
+      ...record,
+      assignedEmployeeId: record.assignedEmployeeId
+        ? (byJiraId.get(record.assignedEmployeeId) ?? record.assignedEmployeeId)
+        : undefined
+    }));
 
-    const refreshedAt = new Date().toISOString();
+    let teamMeetingLoadHoursPerDay: number | undefined;
+    const emails = employees.flatMap((employee) => (employee.externalIds?.email ? [employee.externalIds.email] : []));
+    if (this.meetingLoad && this.config.planningWindow && emails.length) {
+      try {
+        const load = await this.meetingLoad.getTeamMeetingLoad(
+          emails,
+          this.config.planningWindow.startDate,
+          this.config.planningWindow.endDate
+        );
+        teamMeetingLoadHoursPerDay = load.workingDaysSampled ? load.averageMeetingHoursPerDay : undefined;
+        health.graph = { status: 'OK', checkedAt: refreshedAt };
+      } catch (error) {
+        health.graph = {
+          status: 'DEGRADED',
+          message: `meeting load not applied: ${error instanceof Error ? error.message : String(error)}`,
+          checkedAt: refreshedAt
+        };
+      }
+    }
+
     const dataset: PlanningDataset = {
       teamId: this.config.teamId,
       teamName: this.config.teamName,
-      currentSprintName: this.config.currentSprintName,
+      currentSprintName:
+        this.config.currentSprintName ?? valueOr(sprints, []).find((sprint) => sprint.state === 'ACTIVE')?.name,
       asOfDate: refreshedAt.slice(0, 10),
       planningWindow: this.config.planningWindow,
       sourceTimestamps: {
-        jira: refreshedAt,
-        workday: refreshedAt,
-        ...(this.aha ? { aha: refreshedAt } : {})
+        ...(work.status === 'fulfilled' ? { jira: refreshedAt } : {}),
+        ...(people.status === 'fulfilled' ? { workday: refreshedAt } : {}),
+        ...(this.aha && portfolio.status === 'fulfilled' ? { aha: refreshedAt } : {}),
+        ...(health.graph?.status === 'OK' ? { graph: refreshedAt } : {})
       },
+      sprints: valueOr(sprints, []),
+      history,
       employees,
       workItems,
-      dependencies,
+      dependencies: valueOr(dependencies, []),
       portfolioItems,
-      leaveScheduleAvailable: false,
-      dataSource: 'REAL' as const
+      leaveScheduleAvailable: this.workday.providesLeaveSchedule,
+      ...(teamMeetingLoadHoursPerDay !== undefined ? { teamMeetingLoadHoursPerDay } : {}),
+      sourceHealth: health,
+      dataSource: 'REAL'
     };
     this.cached = { expiresAt: Date.now() + this.config.cacheTtlMs, dataset };
     return structuredClone(dataset);
@@ -91,12 +182,14 @@ export function createPlanningDatasetProvider(env: NodeJS.ProcessEnv = process.e
   const config = loadConfig(env);
   if (config.data.source !== 'real') return new MockPlanningDatasetProvider(config.data.mockScenario);
 
-  const { jira: jiraConfig, workday: workdayConfig, planning } = config;
+  const { jira: jiraConfig, workday: workdayConfig, planning, http } = config;
   if (!jiraConfig || !workdayConfig || !planning.teamId || !planning.teamName || !planning.epicId) {
     throw new Error('Real data mode requires Jira, Workday, and planning team settings.');
   }
+  const common = { userAgent: http.userAgent, timeoutMs: http.timeoutMs };
 
   const jira = new JiraProvider({
+    ...common,
     baseUrl: jiraConfig.baseUrl,
     token: jiraConfig.token,
     email: jiraConfig.email,
@@ -104,10 +197,18 @@ export function createPlanningDatasetProvider(env: NodeJS.ProcessEnv = process.e
     requiredSkillsField: jiraConfig.requiredSkillsField,
     targetDateField: jiraConfig.targetDateField,
     sprintField: jiraConfig.sprintField,
-    carryOverField: jiraConfig.carryOverField
+    carryOverField: jiraConfig.carryOverField,
+    storyPointsField: jiraConfig.storyPointsField,
+    boardId: jiraConfig.boardId
   });
-  const workday = new WorkdayProvider(workdayConfig);
-  const aha = config.aha ? new AhaProvider(config.aha) : undefined;
+  const workday = new WorkdayProvider({ ...common, ...workdayConfig });
+  const aha = config.aha
+    ? new AhaProvider({ ...common, ...config.aha, apiVersion: config.flags.ahaV3 ? 'v3' : 'v1' })
+    : undefined;
+  const meetingLoad =
+    config.flags.meetingLoad && config.graph
+      ? new GraphMeetingLoadProvider({ ...config.graph, hoursPerWorkday: planning.window?.hoursPerWorkday })
+      : undefined;
 
   return new EnterprisePlanningDatasetProvider(
     {
@@ -119,6 +220,7 @@ export function createPlanningDatasetProvider(env: NodeJS.ProcessEnv = process.e
     },
     jira,
     workday,
-    aha
+    aha,
+    meetingLoad
   );
 }

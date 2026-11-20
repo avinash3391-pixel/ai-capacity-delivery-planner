@@ -19,6 +19,7 @@ export interface ValidationIssue {
     | 'MISSING_WORK_ITEM'
     | 'INCONSISTENT_EPIC_EFFORT'
     | 'INVALID_REFERENCE'
+    | 'SOURCE_UNAVAILABLE'
     | 'UNSUPPORTED_FORECAST';
   severity: ValidationSeverity;
   message: string;

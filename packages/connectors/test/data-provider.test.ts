@@ -78,6 +78,8 @@ describe('EnterprisePlanningDatasetProvider', () => {
       }
     ]);
     vi.spyOn(jira, 'getDependencies').mockResolvedValue([]);
+    vi.spyOn(jira, 'getCompletedWork').mockResolvedValue([]);
+    vi.spyOn(jira, 'getSprints').mockResolvedValue([]);
     vi.spyOn(workday, 'getEmployeesWithAvailability').mockResolvedValue([
       {
         id: 'worker-1',

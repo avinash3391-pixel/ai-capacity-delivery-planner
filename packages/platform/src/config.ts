@@ -45,12 +45,23 @@ export const environmentSchema = z
     JIRA_SPRINT_FIELD: text.optional(),
     JIRA_CARRY_OVER_FIELD: text.optional(),
     JIRA_CURRENT_SPRINT_NAME: text.optional(),
+    JIRA_STORY_POINTS_FIELD: text.optional(),
+    JIRA_BOARD_ID: text.optional(),
+    JIRA_WEBHOOK_SECRET: text.optional(),
 
     WORKDAY_TOKEN_URL: z.url().optional(),
     WORKDAY_REPORT_URL: z.url().optional(),
     WORKDAY_CLIENT_ID: text.optional(),
     WORKDAY_CLIENT_SECRET: text.optional(),
     WORKDAY_DEFAULT_CAPACITY_HOURS: z.coerce.number().nonnegative().default(160),
+    WORKDAY_ABSENCE_REPORT_URL: z.url().optional(),
+    WORKDAY_CAPACITY_MODE: lowerEnum(['aggregate', 'calendar']).default('aggregate'),
+
+    GRAPH_TENANT_ID: text.optional(),
+    GRAPH_CLIENT_ID: text.optional(),
+    GRAPH_CLIENT_SECRET: text.optional(),
+    SYNC_INTERVAL_SECONDS: z.coerce.number().int().min(60).default(900),
+    SYNC_WORKER_PORT: z.coerce.number().int().min(1).max(65_535).default(8081),
 
     AHA_ENABLED: flag(false),
     AHA_BASE_URL: z.url().optional(),
@@ -107,6 +118,7 @@ export const environmentSchema = z
     }
     if (env.FEATURE_FORECAST_SERVICE) requireKeys(['FORECAST_SERVICE_URL'], 'FEATURE_FORECAST_SERVICE=true');
     if (env.DATA_STORE === 'postgres') requireKeys(['DATABASE_URL'], 'DATA_STORE=postgres');
+    if (env.FEATURE_MEETING_LOAD) requireKeys(['GRAPH_TENANT_ID', 'GRAPH_CLIENT_ID'], 'FEATURE_MEETING_LOAD=true');
 
     const start = env.PLANNING_WINDOW_START_DATE;
     const end = env.PLANNING_WINDOW_END_DATE;
@@ -145,6 +157,9 @@ export interface JiraConfig {
   sprintField?: string;
   carryOverField?: string;
   currentSprintName?: string;
+  storyPointsField?: string;
+  boardId?: string;
+  webhookSecret?: string;
 }
 
 export interface WorkdayConfig {
@@ -153,6 +168,8 @@ export interface WorkdayConfig {
   clientId: string;
   clientSecret: string;
   defaultCapacityHours: number;
+  absenceReportUrl?: string;
+  capacityMode: 'aggregate' | 'calendar';
 }
 
 export interface AhaConfig {
@@ -175,6 +192,8 @@ export interface AppConfig {
   workday?: WorkdayConfig;
   aha?: AhaConfig;
   forecastService?: { baseUrl: string };
+  graph?: { tenantId: string; clientId: string; clientSecret?: string };
+  sync: { intervalSeconds: number; port: number };
   store: StoreConfig;
   flags: FeatureFlags;
 }
@@ -247,7 +266,10 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
             targetDateField: env.JIRA_TARGET_DATE_FIELD,
             sprintField: env.JIRA_SPRINT_FIELD,
             carryOverField: env.JIRA_CARRY_OVER_FIELD,
-            currentSprintName: env.JIRA_CURRENT_SPRINT_NAME
+            currentSprintName: env.JIRA_CURRENT_SPRINT_NAME,
+            storyPointsField: env.JIRA_STORY_POINTS_FIELD,
+            boardId: env.JIRA_BOARD_ID,
+            webhookSecret: env.JIRA_WEBHOOK_SECRET
           }
         : undefined,
     workday:
@@ -257,7 +279,9 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
             reportUrl: env.WORKDAY_REPORT_URL,
             clientId: env.WORKDAY_CLIENT_ID,
             clientSecret: env.WORKDAY_CLIENT_SECRET,
-            defaultCapacityHours: env.WORKDAY_DEFAULT_CAPACITY_HOURS
+            defaultCapacityHours: env.WORKDAY_DEFAULT_CAPACITY_HOURS,
+            absenceReportUrl: env.WORKDAY_ABSENCE_REPORT_URL,
+            capacityMode: env.WORKDAY_CAPACITY_MODE
           }
         : undefined,
     aha:
@@ -272,6 +296,11 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
         : undefined,
     forecastService:
       env.FEATURE_FORECAST_SERVICE && env.FORECAST_SERVICE_URL ? { baseUrl: env.FORECAST_SERVICE_URL } : undefined,
+    graph:
+      env.GRAPH_TENANT_ID && env.GRAPH_CLIENT_ID
+        ? { tenantId: env.GRAPH_TENANT_ID, clientId: env.GRAPH_CLIENT_ID, clientSecret: env.GRAPH_CLIENT_SECRET }
+        : undefined,
+    sync: { intervalSeconds: env.SYNC_INTERVAL_SECONDS, port: env.SYNC_WORKER_PORT },
     store:
       env.DATA_STORE === 'postgres' && env.DATABASE_URL
         ? {

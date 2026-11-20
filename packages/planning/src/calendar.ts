@@ -5,13 +5,16 @@ export interface WorkCalendar {
   workdaysPerWeek: number;
   hoursPerWorkday: number;
   holidays: Holiday[];
+  /** Used when a person has no recorded overhead, e.g. the team meeting-load factor. */
+  defaultOverheadHoursPerDay: number;
 }
 
 export function calendarFor(dataset: PlanningDataset): WorkCalendar {
   return {
     workdaysPerWeek: dataset.planningWindow?.workdaysPerWeek ?? 5,
     hoursPerWorkday: dataset.planningWindow?.hoursPerWorkday ?? 8,
-    holidays: dataset.holidays ?? []
+    holidays: dataset.holidays ?? [],
+    defaultOverheadHoursPerDay: dataset.teamMeetingLoadHoursPerDay ?? 0
   };
 }
 

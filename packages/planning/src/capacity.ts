@@ -109,7 +109,10 @@ export function dailyCapacity(
       }
       const leaveHours = leaveHoursOn(employee, date, fullDay);
       const afterLeave = fullDay - leaveHours;
-      const overheadHours = afterLeave > 0 ? Math.min(afterLeave, employee.recurringOverheadHoursPerDay ?? 0) : 0;
+      const overheadHours =
+        afterLeave > 0
+          ? Math.min(afterLeave, employee.recurringOverheadHoursPerDay ?? calendar.defaultOverheadHoursPerDay)
+          : 0;
       const commitmentHours = Math.min(
         afterLeave - overheadHours,
         commitmentRates

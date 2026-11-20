@@ -151,6 +151,17 @@ export function validateDeliveryAssessment(
     issues.push({ code: 'INVALID_REFERENCE', severity: 'WARNING', message });
   }
 
+  for (const [source, health] of Object.entries(dataset.sourceHealth ?? {})) {
+    if (health.status === 'OK') continue;
+    const blocksCapacity = health.status === 'DOWN' && (source === 'workday' || source === 'jira');
+    issues.push({
+      code: 'SOURCE_UNAVAILABLE',
+      severity: blocksCapacity ? 'ERROR' : 'WARNING',
+      message: `${source} data is ${health.status === 'DOWN' ? 'unavailable' : 'incomplete'}${health.message ? `: ${health.message}` : ''}.`,
+      source
+    });
+  }
+
   if (requestKind === 'DELIVERY_FORECAST') {
     if (aggregate) {
       issues.push({

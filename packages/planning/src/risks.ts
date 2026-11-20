@@ -31,6 +31,7 @@ export interface RiskRule {
 
 const AGING_THRESHOLD_DAYS = 30;
 const UTILIZATION_THRESHOLD = 0.95;
+const MEETING_LOAD_THRESHOLD = 0.3;
 
 export function windowLabel(window: AssessmentWindow): string {
   return `${formatShortDate(window.startDate)}-${formatShortDate(window.endDate)}`;
@@ -39,6 +40,21 @@ export function windowLabel(window: AssessmentWindow): string {
 const isUrgent = (item: WorkItem) => priorityRank[item.priority] >= priorityRank.HIGH;
 
 export const riskRules: RiskRule[] = [
+  {
+    id: 'meeting-overload',
+    evaluate: ({ dataset, window }) => {
+      const load = dataset.teamMeetingLoadHoursPerDay ?? 0;
+      return load > window.hoursPerWorkday * MEETING_LOAD_THRESHOLD
+        ? [
+            {
+              code: 'MEETING_OVERLOAD',
+              severity: 'MEDIUM',
+              message: `Meetings take ${formatHours(load)} of each ${formatHours(window.hoursPerWorkday)} working day on average across the team.`
+            }
+          ]
+        : [];
+    }
+  },
   {
     id: 'epic-missing',
     evaluate: ({ epic, epicId }) =>
