@@ -1,0 +1,22 @@
+{
+  "name": "@planner/knowledge",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.13.1",
+    "@planner/connectors": "*",
+    "@planner/data": "*",
+    "@planner/domain": "*",
+    "@planner/platform": "*",
+    "openai": "^6.49.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@planner/fixtures": "^0.2.0",
+    "@types/pg": "^8.23.1"
+  }
+}

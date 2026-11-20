@@ -35,6 +35,8 @@ export interface Principal {
   roles: Role[];
   /** Team ids the principal may read; "*" grants every team. */
   teamIds: string[];
+  /** Directory group ids, used to trim knowledge results to documents the user may read. */
+  groups?: string[];
 }
 
 export interface KnowledgeHit {
@@ -63,6 +65,8 @@ export interface ToolContext {
   rateLimiter?: RateLimiter;
   knowledge?: KnowledgeSearch;
   writeBack?: WriteBack;
+  /** Optional semantic similarity (0-1) of a query to completed-work records, keyed by record id. */
+  similarWork?: (query: string, records: { id: string; text: string }[]) => Promise<Map<string, number>>;
   /** Set only after a human approved this exact write request. */
   approvedBy?: string;
 }
@@ -441,7 +445,16 @@ export function createPlanningTools(): ToolRegistry {
         requiredSkills: z.array(z.string().min(1)).max(10).default([]),
         estimateHours: z.number().positive().max(2000).optional()
       }),
-      execute: ({ dataset }, input) => estimateEffort(dataset, input)
+      execute: async ({ dataset, similarWork }, input) => {
+        const history = dataset.history ?? [];
+        const scores = similarWork
+          ? await similarWork(
+              input.title,
+              history.map((record) => ({ id: record.id, text: `${record.title} ${record.requiredSkills.join(' ')}` }))
+            )
+          : undefined;
+        return estimateEffort(dataset, input, 5, scores);
+      }
     })
     .register({
       name: 'get_leave_schedule',

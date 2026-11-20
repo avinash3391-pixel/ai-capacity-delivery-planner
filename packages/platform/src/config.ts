@@ -98,6 +98,17 @@ export const environmentSchema = z
     CONTENT_SAFETY_ENDPOINT: z.url().optional(),
     CONTENT_SAFETY_KEY: text.optional(),
     MCP_SERVERS: text.optional(),
+
+    KNOWLEDGE_INDEX: lowerEnum(['memory', 'postgres', 'azure-search']).default('memory'),
+    KNOWLEDGE_DOCS_DIR: text.optional(),
+    AZURE_SEARCH_ENDPOINT: z.url().optional(),
+    AZURE_SEARCH_KEY: text.optional(),
+    AZURE_SEARCH_INDEX: text.default('planner-knowledge'),
+    CONFLUENCE_BASE_URL: z.url().optional(),
+    CONFLUENCE_EMAIL: text.optional(),
+    CONFLUENCE_API_TOKEN: text.optional(),
+    CONFLUENCE_SPACE_IDS: text.optional(),
+    SHAREPOINT_DRIVE_ID: text.optional(),
     FEATURE_WRITE_BACK: flag(false),
     FEATURE_MEETING_LOAD: flag(false),
     FEATURE_KNOWLEDGE: flag(false),
@@ -224,6 +235,13 @@ export interface AppConfig {
   llm?: LlmConfig;
   contentSafety?: { endpoint: string; key?: string };
   mcpServers: unknown[];
+  knowledge: {
+    index: 'memory' | 'postgres' | 'azure-search';
+    docsDir?: string;
+    azureSearch?: { endpoint: string; key?: string; indexName: string };
+    confluence?: { baseUrl: string; email: string; token: string; spaceIds: string[] };
+    sharePointDriveId?: string;
+  };
   store: StoreConfig;
   flags: FeatureFlags;
 }
@@ -367,6 +385,25 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
       ? { endpoint: env.CONTENT_SAFETY_ENDPOINT, key: env.CONTENT_SAFETY_KEY }
       : undefined,
     mcpServers: env.MCP_SERVERS ? (JSON.parse(env.MCP_SERVERS) as unknown[]) : [],
+    knowledge: {
+      index: env.KNOWLEDGE_INDEX,
+      docsDir: env.KNOWLEDGE_DOCS_DIR,
+      azureSearch: env.AZURE_SEARCH_ENDPOINT
+        ? { endpoint: env.AZURE_SEARCH_ENDPOINT, key: env.AZURE_SEARCH_KEY, indexName: env.AZURE_SEARCH_INDEX }
+        : undefined,
+      confluence:
+        env.CONFLUENCE_BASE_URL && env.CONFLUENCE_EMAIL && env.CONFLUENCE_API_TOKEN && env.CONFLUENCE_SPACE_IDS
+          ? {
+              baseUrl: env.CONFLUENCE_BASE_URL,
+              email: env.CONFLUENCE_EMAIL,
+              token: env.CONFLUENCE_API_TOKEN,
+              spaceIds: env.CONFLUENCE_SPACE_IDS.split(',')
+                .map((id) => id.trim())
+                .filter(Boolean)
+            }
+          : undefined,
+      sharePointDriveId: env.SHAREPOINT_DRIVE_ID
+    },
     store:
       env.DATA_STORE === 'postgres' && env.DATABASE_URL
         ? {

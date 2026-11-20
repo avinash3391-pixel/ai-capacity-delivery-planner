@@ -12,6 +12,7 @@
     "@planner/connectors": "*",
     "@planner/data": "*",
     "@planner/domain": "*",
+    "@planner/knowledge": "^0.6.0",
     "@planner/planning": "*",
     "@planner/platform": "*"
   }

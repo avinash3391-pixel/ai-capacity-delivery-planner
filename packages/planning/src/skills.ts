@@ -166,3 +166,30 @@ export function findSkillCandidates(
         a.employeeName.localeCompare(b.employeeName)
     );
 }
+
+/** Adds JIRA_HISTORY evidence from completed work; unrecorded skills are added at beginner level (not counted for delivery). */
+export function withHistorySkillEvidence(dataset: PlanningDataset): PlanningDataset {
+  const next = structuredClone(dataset);
+  for (const record of next.history ?? []) {
+    const employee = next.employees.find((entry) => entry.id === record.assignedEmployeeId);
+    if (!employee) continue;
+    for (const skillName of record.requiredSkills) {
+      const existing = findSkill(employee, skillName);
+      if (existing) {
+        existing.evidence = [...new Set([...(existing.evidence ?? []), record.id])];
+        if (!existing.lastUsedDate || record.completedDate > existing.lastUsedDate)
+          existing.lastUsedDate = record.completedDate;
+      } else {
+        employee.skills.push({
+          name: canonicalSkill(skillName),
+          level: 'BEGINNER',
+          yearsExperience: 0,
+          source: 'JIRA_HISTORY',
+          lastUsedDate: record.completedDate,
+          evidence: [record.id]
+        });
+      }
+    }
+  }
+  return next;
+}

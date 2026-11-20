@@ -1,5 +1,6 @@
 import type { Employee, PlanningDataset } from '@planner/domain';
 import { mockPlanningDatasets, type MockScenarioName } from '@planner/fixtures';
+import { withHistorySkillEvidence } from '@planner/planning';
 import { loadConfig } from '@planner/platform';
 import { AhaProvider, GraphMeetingLoadProvider, JiraProvider, WorkdayProvider } from './real-connectors.js';
 
@@ -173,8 +174,9 @@ export class EnterprisePlanningDatasetProvider implements PlanningDatasetProvide
       sourceHealth: health,
       dataSource: 'REAL'
     };
-    this.cached = { expiresAt: Date.now() + this.config.cacheTtlMs, dataset };
-    return structuredClone(dataset);
+    const enriched = withHistorySkillEvidence(dataset);
+    this.cached = { expiresAt: Date.now() + this.config.cacheTtlMs, dataset: enriched };
+    return structuredClone(enriched);
   }
 }
 

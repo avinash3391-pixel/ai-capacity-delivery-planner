@@ -27,6 +27,8 @@ export interface SyncWorkerOptions {
   epicId: string;
   source: string;
   alerts?: AlertSink;
+  /** Re-indexes team documents (knowledge.ingest events and the daily schedule). */
+  ingestKnowledge?: () => Promise<unknown>;
 }
 
 export function alertsFor(plan: DeliveryPlan, teamId: string): PlanAlert[] {
@@ -96,6 +98,9 @@ export function createSyncWorker(options: SyncWorkerOptions) {
         break;
       case 'alerts.evaluate':
         await evaluateAlerts(String(message.payload.inputHash ?? ''));
+        break;
+      case 'knowledge.ingest':
+        await options.ingestKnowledge?.();
         break;
       default:
         break;

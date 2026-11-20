@@ -33,6 +33,7 @@ export interface PlannerGraphDependencies {
   rateLimiter?: RateLimiter;
   knowledge?: KnowledgeSearch;
   writeBack?: WriteBack;
+  similarWork?: ToolContext['similarWork'];
 }
 
 export interface ApprovalRequest {
@@ -147,6 +148,7 @@ export function createPlannerGraph(deps: PlannerGraphDependencies) {
     rateLimiter: deps.rateLimiter,
     knowledge: deps.knowledge,
     writeBack: deps.writeBack,
+    similarWork: deps.similarWork,
     approvedBy
   });
 

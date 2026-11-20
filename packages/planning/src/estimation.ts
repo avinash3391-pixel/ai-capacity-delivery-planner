@@ -32,16 +32,24 @@ function jaccard(left: Set<string>, right: Set<string>): number {
 
 const skillSet = (skills: string[]) => new Set(skills.map((skill) => canonicalSkill(skill).toLowerCase()));
 
-/** Effort range from the most similar completed work (title terms and required skills, equally weighted). */
-export function estimateEffort(dataset: PlanningDataset, query: EffortQuery, maxMatches = 5): EffortEstimate {
+/** Effort range from the most similar completed work (title terms and required skills, plus optional semantic scores). */
+export function estimateEffort(
+  dataset: PlanningDataset,
+  query: EffortQuery,
+  maxMatches = 5,
+  semanticScores?: Map<string, number>
+): EffortEstimate {
   const queryTokens = tokens(query.title);
   const querySkills = skillSet(query.requiredSkills);
   const matches = (dataset.history ?? [])
-    .map((record) => ({
-      record,
-      similarity:
-        0.5 * jaccard(queryTokens, tokens(record.title)) + 0.5 * jaccard(querySkills, skillSet(record.requiredSkills))
-    }))
+    .map((record) => {
+      const lexical =
+        0.5 * jaccard(queryTokens, tokens(record.title)) + 0.5 * jaccard(querySkills, skillSet(record.requiredSkills));
+      return {
+        record,
+        similarity: semanticScores ? 0.5 * lexical + 0.5 * (semanticScores.get(record.id) ?? 0) : lexical
+      };
+    })
     .filter((match) => match.similarity >= MIN_SIMILARITY)
     .sort((a, b) => b.similarity - a.similarity || a.record.id.localeCompare(b.record.id))
     .slice(0, maxMatches);

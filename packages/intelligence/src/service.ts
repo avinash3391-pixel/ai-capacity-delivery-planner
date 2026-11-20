@@ -4,6 +4,8 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { createPlanningDatasetProvider, JiraCommentWriter, type PlanningDatasetProvider } from '@planner/connectors';
 import type { AuditLog, RateLimiter } from '@planner/data';
+import { knowledgeCorpus } from '@planner/fixtures';
+import { createKnowledgeRuntime } from '@planner/knowledge';
 import { DEFAULT_EPIC_ID } from '@planner/planning';
 import { loadConfig, type AppConfig } from '@planner/platform';
 import {
@@ -83,17 +85,32 @@ export class CapacityPlannerAgent {
     options: AgentOptions = {}
   ) {
     const config = loadConfig();
+    const shield = options.shield ?? defaultShield(config);
+    const teamId = config.planning.teamId ?? 'phoenix';
+    const runtime = config.flags.knowledge
+      ? createKnowledgeRuntime(config, {
+          datasets,
+          teamId,
+          screen: async (documents) => (await shield.analyze('', documents)).documentAttacks,
+          seedDocuments:
+            config.data.source === 'mock'
+              ? knowledgeCorpus.map((document) => ({ ...document, teamId, source: 'REPOSITORY' as const }))
+              : undefined
+        })
+      : undefined;
+    const knowledge = options.knowledge ?? runtime;
     this.graph = createPlannerGraph({
       datasets,
       epicId: epicId ?? defaultEpicId(config),
       registry: options.registry ?? createPlanningTools(),
       models: options.models === null ? undefined : (options.models ?? createModelSet(config.llm)),
-      shield: options.shield ?? defaultShield(config),
+      shield,
       checkpointer: options.checkpointer,
       writeBackEnabled: options.writeBackEnabled ?? config.flags.writeBack,
       audit: options.audit,
       rateLimiter: options.rateLimiter,
-      knowledge: options.knowledge,
+      knowledge,
+      similarWork: runtime ? (query, records) => runtime.similarity(query, records) : undefined,
       writeBack:
         options.writeBack ??
         (config.flags.writeBack && config.jira

@@ -56,7 +56,18 @@ async function delivery(run: Run, intent: Extract<AgentIntent, { type: 'DELIVERY
     targetDate: intent.type === 'DELIVERY_PLAN' ? intent.requestedTargetDate : undefined,
     requestKind: intent.type === 'DELIVERY_FORECAST' ? 'DELIVERY_FORECAST' : 'TARGET_DATE'
   });
-  return { canonical: renderDeliveryAssessment(assessment), assessment };
+  let canonical = renderDeliveryAssessment(assessment);
+  if (run.context.knowledge) {
+    const epic = run.context.dataset.workItems.find((item) => item.id === run.context.epicId);
+    const hits = await call<KnowledgeHit[]>(run, 'search_knowledge', {
+      query: `release readiness policy ${epic?.title ?? ''}`.trim(),
+      top: 2
+    });
+    if (hits.length) {
+      canonical += `\n\n**Related team guidance**\n${hits.map((hit) => `- ${hit.title}${hit.url ? ` (${hit.url})` : ''}: ${hit.snippet}`).join('\n')}`;
+    }
+  }
+  return { canonical, assessment };
 }
 
 async function capacity(run: Run) {
