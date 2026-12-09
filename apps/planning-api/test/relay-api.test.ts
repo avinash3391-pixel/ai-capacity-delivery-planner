@@ -35,7 +35,7 @@ describe('relay API', () => {
     const app = server();
     const ok = await app.inject({ url: '/v1/relay/teams/phoenix/workspace', headers: as('phoenix') });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().perSprint['43'].totals).toEqual({ cap: 288, used: 120 });
+    expect(ok.json().perSprint['43'].totals).toEqual({ cap: 360, used: 132 });
     expect((await app.inject({ url: '/v1/relay/teams/phoenix/workspace', headers: as('nova') })).statusCode).toBe(403);
     const spec = (await app.inject({ url: '/openapi.json' })).json<{ paths: Record<string, unknown> }>();
     expect(Object.keys(spec.paths)).toEqual(
@@ -109,7 +109,7 @@ describe('relay API', () => {
       method: 'POST',
       url: '/v1/relay/teams/phoenix/scenario/preview',
       headers: { ...as('phoenix'), 'content-type': 'application/json' },
-      payload: JSON.stringify({ memberId: 'priya', start: '2026-12-21', end: '2026-12-28' })
+      payload: JSON.stringify({ memberId: 'priya', start: '2026-12-24', end: '2026-12-31' })
     });
     expect(preview.json().lostBySprint).toEqual([{ sprintId: 44, hours: 30 }]);
     const answer = await app.inject({
@@ -123,7 +123,7 @@ describe('relay API', () => {
     });
     expect(answer.json()).toMatchObject({
       grounded: true,
-      text: expect.stringMatching(/Priya Nair away 9 Dec – 15 Dec removes 30h/),
+      text: expect.stringMatching(/Priya Nair away 10 Dec – 16 Dec removes 30h/),
       orchestration: { intent: 'scenario', routedBy: 'rules', usedModel: false }
     });
   });

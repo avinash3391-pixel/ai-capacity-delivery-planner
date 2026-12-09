@@ -310,7 +310,7 @@ describe('relay planner', () => {
   it('answers leave questions inline with grounded provenance and follow-ups', async () => {
     const { container } = renderAt('/assistant');
     const input = await screen.findByLabelText('Ask AI assistant', {}, { timeout: 10_000 });
-    fireEvent.change(input, { target: { value: 'What if Priya takes five days of leave from 9 Dec?' } });
+    fireEvent.change(input, { target: { value: 'What if Priya takes five days of leave from 10 Dec?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     const answer = await screen.findByText(/removes 30h/, {}, { timeout: 10_000 });
@@ -398,7 +398,7 @@ describe('relay planner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Build sprint plan' }));
     const allocation = await screen.findByRole('dialog', { name: 'Preview AI sprint allocation' });
     await within(allocation).findByText(/AHA-101 forecast/, {}, { timeout: 10_000 });
-    expect(allocation.textContent).toContain('8 Jan');
+    expect(allocation.textContent).toContain('11 Jan');
     const engineer = within(allocation).getAllByRole('combobox', { name: /Engineer for/ })[0] as HTMLSelectElement;
     expect(engineer.disabled).toBe(false);
     fireEvent.click(within(allocation).getByRole('button', { name: 'Apply draft allocation' }));
@@ -415,9 +415,9 @@ describe('relay planner', () => {
     expect(impact.textContent).toContain('30h less capacity');
     expect(within(impact).getByLabelText('30h less capacity').textContent).toBe('−30h');
     expect(within(impact).getByText('Original plan')).toBeTruthy();
-    expect(within(impact).getByText('12 Jan deadline')).toBeTruthy();
-    expect(impact.textContent).toContain('15 Jan');
-    expect(impact.textContent).toContain('11 Jan');
+    expect(within(impact).getByText('15 Jan deadline')).toBeTruthy();
+    expect(impact.textContent).toContain('18 Jan');
+    expect(impact.textContent).toContain('12 Jan');
     fireEvent.click(within(impact).getByRole('button', { name: 'Apply recovery plan' }));
     expect(await screen.findByRole('heading', { name: 'Forecast evidence' }, { timeout: 10_000 })).toBeTruthy();
     expect(screen.getByText(/How to read this/)).toBeTruthy();

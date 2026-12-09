@@ -11,16 +11,16 @@ const demoService = () =>
     calendar: relayCalendar,
     seed: createRelayNetwork,
     audit: new MemoryAuditLog(),
-    clock: () => new Date('2026-12-09T10:00:00Z')
+    clock: () => new Date('2026-12-10T10:00:00Z')
   });
 
-describe('board demo truth contract (2026-12-09 snapshot)', () => {
-  it('reproduces Pillar 1: Phoenix Feasible -> AHA-101 8 Jan -> Priya leave 15 Jan At risk -> 11 Jan recovery -> publish', async () => {
+describe('board demo truth contract (2026-12-10 sprint start)', () => {
+  it('reproduces Pillar 1: Phoenix Feasible -> AHA-101 11 Jan -> Priya leave 18 Jan At risk -> 12 Jan recovery -> publish', async () => {
     const relay = demoService();
     const phoenix = manager('phoenix');
 
     const initial = await relay.workspaceView(phoenix, 'phoenix');
-    expect(initial.perSprint[43].totals).toEqual({ cap: 288, used: 120 });
+    expect(initial.perSprint[43].totals).toEqual({ cap: 360, used: 132 });
     expect(initial.schedule.forecasts.filter((entry) => entry.status === 'At risk')).toHaveLength(0);
 
     const breakdown = await relay.execute(phoenix, 'phoenix', { kind: 'generate-breakdown', requirementId: 'AHA-101' });
@@ -28,7 +28,7 @@ describe('board demo truth contract (2026-12-09 snapshot)', () => {
 
     const allocation = await relay.previewAllocation(phoenix, 'phoenix');
     expect(allocation.forecasts.find((entry) => entry.id === 'AHA-101')).toMatchObject({
-      end: '2027-01-08',
+      end: '2027-01-11',
       status: 'On track'
     });
     await relay.execute(phoenix, 'phoenix', {
@@ -43,36 +43,36 @@ describe('board demo truth contract (2026-12-09 snapshot)', () => {
 
     const preview = await relay.previewScenario(phoenix, 'phoenix', {
       memberId: 'priya',
-      start: '2026-12-09',
-      end: '2026-12-15'
+      start: '2026-12-10',
+      end: '2026-12-16'
     });
     expect(preview.lostHours).toBe(30);
     expect(preview.restores).toBe(true);
-    expect(preview.changes.map((entry) => entry.storyId)).toEqual(['MOB-201', 'MOB-203', 'MOB-204', 'MOB-205']);
+    expect(preview.changes.map((entry) => entry.storyId)).toEqual(['MOB-201', 'MOB-203', 'MOB-208']);
     expect(preview.impact.find((entry) => entry.id === 'AHA-101')).toMatchObject({
-      current: { end: '2027-01-08', status: 'On track' },
-      withLeave: { end: '2027-01-15', status: 'At risk' },
-      recovery: { end: '2027-01-11', status: 'On track' }
+      current: { end: '2027-01-11', status: 'On track' },
+      withLeave: { end: '2027-01-18', status: 'At risk' },
+      recovery: { end: '2027-01-12', status: 'On track' }
     });
 
-    // Apply leave only -> Overview becomes At risk and capacity drops from 288h to 258h.
+    // Apply leave only -> Overview becomes At risk and capacity drops from 360h to 330h.
     const withLeave = await relay.execute(phoenix, 'phoenix', {
       kind: 'apply-scenario',
       memberId: 'priya',
-      start: '2026-12-09',
-      end: '2026-12-15',
+      start: '2026-12-10',
+      end: '2026-12-16',
       mode: 'leave'
     });
-    expect(withLeave.view.perSprint[43].totals.cap).toBe(258);
+    expect(withLeave.view.perSprint[43].totals.cap).toBe(330);
     expect(withLeave.view.schedule.forecasts.find((entry) => entry.id === 'AHA-101')).toMatchObject({
-      end: '2027-01-15',
+      end: '2027-01-18',
       status: 'At risk'
     });
 
-    // Re-plan draft work while keeping Priya's leave intact -> AHA-101 recovers to 11 Jan On track.
+    // Re-plan draft work while keeping Priya's leave intact -> AHA-101 recovers to 12 Jan On track.
     const replan = await relay.previewAllocation(phoenix, 'phoenix');
     expect(replan.forecasts.find((entry) => entry.id === 'AHA-101')).toMatchObject({
-      end: '2027-01-11',
+      end: '2027-01-12',
       status: 'On track'
     });
     const recovered = await relay.execute(phoenix, 'phoenix', {
@@ -98,9 +98,11 @@ describe('board demo truth contract (2026-12-09 snapshot)', () => {
     expect(portfolio.totals).toMatchObject({
       teams: 5,
       engineers: 29,
-      capacity: 1371,
-      scheduled: 875,
-      unreserved: 496
+      capacity: 1716,
+      scheduled: 1071,
+      unreserved: 645,
+      atRiskTeams: 0,
+      atRiskRequirements: 0
     });
 
     const ex44 = await relay.exchangeView(program, 44);
@@ -136,7 +138,7 @@ describe('board demo truth contract (2026-12-09 snapshot)', () => {
     // Workload consolidation match: Atlas -> Vega (8 safe draft moves, donor stays On track).
     const req103Matches = await relay.exchangeMatches(vega, 'REQ-103');
     const atlasConsolidated = req103Matches.find((match) => match.donorTeamId === 'atlas' && match.consolidate);
-    expect(atlasConsolidated).toMatchObject({ hours: 108, beforeGap: 108, afterGap: 0 });
+    expect(atlasConsolidated).toMatchObject({ hours: 108, beforeGap: 102, afterGap: 0 });
     expect(atlasConsolidated?.moved).toHaveLength(8);
     expect(atlasConsolidated?.donorForecasts.after.every((entry) => entry.status === 'On track')).toBe(true);
     if (!atlasConsolidated) throw new Error('Expected an Atlas consolidation match for REQ-103.');

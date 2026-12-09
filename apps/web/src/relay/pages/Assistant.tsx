@@ -13,7 +13,7 @@ const PROMPTS = [
   'Show sprint carry-over',
   'Show my team’s bandwidth',
   'When can we deliver AHA-101?',
-  'What if Priya takes five days of leave from 9 Dec?',
+  'What if Priya takes five days of leave from 10 Dec?',
   'Can we approve and publish the plan?'
 ];
 

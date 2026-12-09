@@ -20,7 +20,8 @@ describe('Relay mock demo date', () => {
     const actor: RelayActor = { userId: 'phoenix-lead', roles: ['MANAGER'], teamIds: ['phoenix'] };
     const first = await relay.workspaceView(actor, 'phoenix');
     expect(first.workspace.asOf).toBe('2026-12-10');
-    expect(first.workspace.requirements.find((entry) => entry.id === 'AHA-101')?.target).toBe('2027-01-13');
+    expect(first.calendar.sprints[0]).toMatchObject({ id: 43, start: '2026-12-10', end: '2026-12-23' });
+    expect(first.workspace.requirements.find((entry) => entry.id === 'AHA-101')?.target).toBe('2027-01-15');
     wallTime = new Date('2026-12-20T12:00:00Z');
     const later = await relay.workspaceView(actor, 'phoenix');
     expect(later.workspace.asOf).toBe(first.workspace.asOf);

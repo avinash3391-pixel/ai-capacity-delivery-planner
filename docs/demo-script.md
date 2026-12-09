@@ -169,15 +169,15 @@ Recommend the best recovery plan
 - If the app is slow, use a pre-recorded response capture rather than extending the narration.
 ## Board demonstration runbook (25 minutes, Relay — all 7 capabilities)
 
-This is the verified live walkthrough for leadership and board demos against the current Relay codebase (`http://localhost:5173/`). Every number below is asserted by `packages/data/test/relay-board-demo.test.ts` at the seeded **9 Dec 2026** snapshot (`5 teams`, `29 engineers`, `3 sprints 43–45`, `3 exchange requests REQ-101..103`).
+This is the verified live walkthrough for leadership and board demos against the current Relay codebase (`http://localhost:5173/`). Every number below is asserted by `packages/data/test/relay-board-demo.test.ts` at the seeded **10 Dec 2026** sprint start (`5 teams`, `29 engineers`, `3 sprints`: **Sprint 43 · 10 Dec – 23 Dec**, **Sprint 44 · 24 Dec – 6 Jan**, **Sprint 45 · 7 Jan – 20 Jan**, `3 exchange requests REQ-101..103`).
 
 ### Preflight & clean reset
 
-1. Run in **offline deterministic mode** (`LLM_ENABLED=false`) so the board demo has zero external API, credit, or network dependency. The assistant uses the same planning engine, prompt shield, and grounding rules.
+1. Run in **offline deterministic mode** (`LLM_ENABLED=false`)—or with your verified `openai-compatible` gateway—and `DEMO_AS_OF_DATE=2026-12-10` in `.env` so the demo timeline stays anchored to **10 Dec 2026**.
 2. Start (or restart) the in-memory planning API to guarantee a clean baseline:
 
 ```powershell
-$env:DATA_SOURCE='mock';$env:DATA_STORE='memory';$env:API_AUTH_MODE='dev';$env:NODE_ENV='development';$env:API_PORT='8090';$env:LLM_ENABLED='false';$env:PLANNING_TEAM_ID='phoenix';$env:PLANNING_TEAM_NAME='Team Phoenix';$env:PLANNING_EPIC_ID='PDS-120851';$env:API_ALLOWED_ORIGINS='http://localhost:5173,http://127.0.0.1:5173'; cd apps\planning-api; node ..\..\node_modules\tsx\dist\cli.mjs src/index.ts
+$env:DATA_SOURCE='mock';$env:DATA_STORE='memory';$env:API_AUTH_MODE='dev';$env:NODE_ENV='development';$env:API_PORT='8090';$env:DEMO_AS_OF_DATE='2026-12-10';$env:PLANNING_TEAM_ID='phoenix';$env:PLANNING_TEAM_NAME='Team Phoenix';$env:PLANNING_EPIC_ID='PDS-120851';$env:API_ALLOWED_ORIGINS='http://localhost:5173,http://127.0.0.1:5173'; cd apps\planning-api; node ..\..\node_modules\tsx\dist\cli.mjs src/index.ts
 ```
 
 3. Start the web app in a second terminal:
@@ -187,8 +187,9 @@ cd apps\web; node ..\..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 51
 ```
 
 4. Open `http://127.0.0.1:5173/`, refresh, and confirm:
-   - **Acting as** → `Program manager · all teams, read-only` shows **5 teams, 29 engineers, 1371h capacity, 875h scheduled, 496h unreserved**.
-   - **Team Phoenix** → Sprint 43 shows **288h remaining capacity, 120h scheduled, 168h unreserved, Delivery health: Feasible**, and `AHA-101` is **Not planned**.
+   - Sprint dropdown shows **Sprint 43 · 10 Dec – 23 Dec**, **Sprint 44 · 24 Dec – 6 Jan**, **Sprint 45 · 7 Jan – 20 Jan**.
+   - **Acting as** → `Program manager · all teams, read-only` shows **5 teams, 29 engineers, 1716h capacity, 1071h scheduled, 645h unreserved, 0 at risk**.
+   - **Team Phoenix** → Sprint 43 shows **360h remaining capacity, 132h scheduled, 228h unreserved, Delivery health: Feasible**, and `AHA-101` is **Not planned**.
    - No leave is recorded on Priya or Arjun, and no loans are active.
 5. **Quick reset points:**
    - **1-click full reset between groups:** open **Settings → Reset demo data → Confirm reset** (enabled only in local `mock` + `memory` + `dev` sandbox mode). This restores all five teams, drafts, leave, approvals, and loans to the clean baseline without restarting the server.
@@ -201,38 +202,38 @@ cd apps\web; node ..\..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 51
 ### Pillar 1 — Predictable sprint planning (0:00–17:00)
 
 #### 1. Program-level visibility (0:00–2:00)
-- **Acting as:** `Program manager · all teams, read-only` → **Engineering overview** (Sprint 43).
-- **Show:** 5 teams, 29 engineers, **1371h** effective capacity, **875h** scheduled (64%), **496h** unreserved, per-team utilization bars, consolidated risks, and the **View scope** selector (`Viewing All engineering teams · Read-only access`).
+- **Acting as:** `Program manager · all teams, read-only` → **Engineering overview** (Sprint 43 · 10 Dec – 23 Dec).
+- **Show:** 5 teams, 29 engineers, **1716h** effective capacity, **1071h** scheduled (62%), **645h** unreserved, **0 at risk**, per-team utilization bars, consolidated risks, and the **View scope** selector (`Viewing All engineering teams · Read-only access`).
 - **Say:** *"Leadership gets a consolidated, read-only view across every team, powered by the exact same scheduling engine managers use—no manual spreadsheets."*
 
 #### 2. Execution intelligence (2:00–4:00)
 - **Acting as:** switch to `Alex Morgan · Phoenix manager` → **Overview**, then **Sprint planning → Sprint progress**.
-- **Show:** Sprint 43 baseline (**288h** capacity, **120h** scheduled, **168h** unreserved, **Feasible**). In Sprint progress, show the 8 published Jira stories (1 closed, 144h remaining, 24h forecast carry-over) and expand blocked item `MOB-182` (blocked on `API-311`).
+- **Show:** Sprint 43 baseline (**360h** capacity, **132h** scheduled, **228h** unreserved, **Feasible**). In Sprint progress, show the 8 published Jira stories (1 closed, 144h remaining, 12h forecast carry-over) and expand blocked item `MOB-182` (blocked on `API-311`).
 - **Say:** *"Before committing to new scope, the manager sees current Jira commitments, blockers, and remaining effort in one place."*
 
 #### 3. Requirement intelligence (4:00–7:00)
-- **Navigate:** **Sprint planning → Backlog & stories** → select **`AHA-101 · Offline forecast collaboration`** (Target: **12 Jan 2027**).
+- **Navigate:** **Sprint planning → Backlog & stories** → select **`AHA-101 · Offline forecast collaboration`** (Target: **15 Jan 2027**).
 - **Action:** click **Generate stories with AI**.
 - **Show:** **8 stories · 160h estimated · 16 child items** with skills, estimates, dependencies, and acceptance criteria. Briefly open one story's edit dialog to show every suggestion is editable, then cancel.
 - **Say:** *"Instead of starting from a blank page, Relay drafts a skill- and dependency-aware breakdown that the manager can refine."*
 
 #### 4. Sprint planning & delivery forecasting (7:00–10:00)
-- **Action:** click **Build sprint plan** → review the preview (**AHA-101 forecast: 8 Jan 2027 · On track** against the 12 Jan deadline). Optionally show changing one engineer dropdown to demonstrate manager override, then click **Apply draft allocation**.
+- **Action:** click **Build sprint plan** → review the preview (**AHA-101 forecast: 11 Jan 2027 · On track** against the 15 Jan deadline). Optionally show changing one engineer dropdown to demonstrate manager override, then click **Apply draft allocation**.
 - **Navigate:** **Sprint planning → Delivery forecast**.
-- **Show:** Every Phoenix requirement is **On track** (`AHA-101` 8 Jan, `AHA-102` 21 Dec, `AHA-103` 24 Dec, `AHA-104` 11 Dec) and Overview stays **Feasible**.
+- **Show:** Every Phoenix requirement is **On track** (`AHA-101` 11 Jan, `AHA-102` 22 Dec, `AHA-103` 28 Dec, `AHA-104` 14 Dec) and Overview stays **Feasible**.
 - **Important:** Do **not** approve or publish yet—keeping `AHA-101` as a draft lets the recovery engine safely reallocate eligible draft stories in the next step while protecting published Jira commitments.
 
 #### 5. Unexpected leave, risk & recovery (10:00–15:00)
-- **Action:** click **Simulate change** → select **Priya Nair** (`Mobile, API`), **9 Dec 2026 – 15 Dec 2026** (5 working days) → click **Calculate impact**.
+- **Action:** click **Simulate change** → defaults automatically to **Priya Nair** (`Mobile, API`), **10 Dec 2026 – 16 Dec 2026** (5 working days) → click **Calculate impact**.
 - **Show the graphical What-If comparison:**
-  - Summary card: **Priya Nair · 9 Dec – 15 Dec · −30h**.
+  - Summary card: **Priya Nair · 10 Dec – 16 Dec · −30h**.
   - Health strip: **Original: Feasible → Leave impact: At risk → Recovery: Feasible**.
-  - Timeline bars vs. the **12 Jan deadline** line: **Original plan `8 Jan` (On track)** → **With leave `15 Jan` (At risk)** → **Recovery `11 Jan` (On track)**.
-  - Proposed reallocations below: 4 draft moves (`MOB-201` Priya→Maya, `MOB-203` Priya→Dev, `MOB-204` Maya S43→S44, `MOB-205` Arjun S43→S44).
+  - Timeline bars vs. the **15 Jan deadline** line: **Original plan `11 Jan` (On track)** → **With leave `18 Jan` (At risk)** → **Recovery `12 Jan` (On track)**.
+  - Proposed reallocations below: 3 draft moves (`MOB-201` Priya→Maya, `MOB-203` Priya→Dev, `MOB-208` Neha S44→S45).
 - **Deliberately apply the problem first:** click **Apply leave only**, then open **Overview**.
-- **Pause and show the board:** Delivery health has flipped from **Feasible** to **At risk**, and remaining capacity dropped from **288h** to **258h**.
+- **Pause and show the board:** Delivery health has flipped from **Feasible** to **At risk**, and remaining capacity dropped from **360h** to **330h**.
 - **Now recover:** open **Sprint planning → Backlog & stories** → **AHA-101** → **Build sprint plan** → **Apply draft allocation** → return to **Overview**.
-- **Show:** `AHA-101` recovers from **15 Jan (At risk)** to **11 Jan (On track)** and Overview returns to **Feasible**—without cancelling Priya's leave or adding headcount.
+- **Show:** `AHA-101` recovers from **18 Jan (At risk)** to **12 Jan (On track)** and Overview returns to **Feasible**—without cancelling Priya's leave or adding headcount.
 
 #### 6. Manager approval & mock Jira publishing (15:00–17:00)
 - **Action:** click **Review plan → Approve plan → Publish to mock Jira → Confirm publish**.
@@ -244,7 +245,7 @@ cd apps\web; node ..\..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 51
 ### Pillar 2 — Cross-team capacity exchange & resource optimization (17:00–25:00)
 
 #### 7. Shortage vs. supply — direct loan (17:00–20:30)
-- **Acting as:** switch to `Farah Siddiqui · Nova manager` → **Capacity exchange** → select **Sprint 44**.
+- **Acting as:** switch to `Farah Siddiqui · Nova manager` → **Capacity exchange** → select **Sprint 44** (`24 Dec – 6 Jan`).
 - **Show:** **Nova** has **84h capacity, 0h unreserved, 84h sprint gap**, while **Orion** has **480h capacity, 192h unreserved, 4 unallocated engineers**.
 - **Action:** open **Resource requests → REQ-101** (Nova needs 1 Backend engineer, S44–S45).
 - **Show:** Preview the recommended **Orion** direct match (`OR-04 · Backend engineer`, identity masked until donor approval): **108h offered**, Nova gap **102h → 0h**, **0 draft moves**, Orion commitments stay **On track**.
@@ -255,7 +256,7 @@ cd apps\web; node ..\..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 51
 
 #### 8. Advanced resource optimization — workload consolidation (20:30–23:30)
 - **Acting as:** switch to `Imran Qureshi · Vega manager` → **Capacity exchange → Resource requests → REQ-103** (Vega needs 1 Java engineer, S44–S45).
-- **Show:** Preview the **Atlas** consolidation match (`AT-04 · Backend engineer`): Atlas has **0 fully free engineers**, yet the engine identifies **8 eligible draft stories** that can be redistributed among qualified Atlas teammates to free **108h**, closing Vega's gap **108h → 0h** while every Atlas requirement stays **On track**.
+- **Show:** Preview the **Atlas** consolidation match (`AT-04 · Backend engineer`): Atlas has **0 fully free engineers**, yet the engine identifies **8 eligible draft stories** that can be redistributed among qualified Atlas teammates to free **108h**, closing Vega's gap **102h → 0h** while every Atlas requirement stays **On track**.
 - **Two-manager approval:** Request loan as **Imran (Vega)** → switch to `Karan Bhatia · Atlas manager` and click **Approve as lending manager** → switch back to **Imran (Vega)** and click **Accept & activate**.
 
 #### 9. Program AI assistant & close (23:30–25:00)
@@ -268,13 +269,14 @@ cd apps\web; node ..\..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 51
 
 | Checkpoint | Verified value |
 | --- | --- |
-| Program overview (Sprint 43) | 5 teams · 29 engineers · 1371h cap · 875h scheduled · 496h unreserved |
-| Phoenix baseline (Sprint 43) | 288h cap · 120h scheduled · 168h unreserved · **Feasible** |
-| AHA-101 breakdown & forecast | 8 stories · 16 subtasks · 160h · **8 Jan 2027** (target 12 Jan) |
-| Priya Nair leave (9–15 Dec) | −30h (cap 288h → 258h) · AHA-101 **15 Jan (At risk)** |
-| Recovery (4 draft moves) | AHA-101 **11 Jan (On track)** · Phoenix back to **Feasible** |
+| Sprint calendar | S43 `10 Dec – 23 Dec` · S44 `24 Dec – 6 Jan` · S45 `7 Jan – 20 Jan` |
+| Program overview (Sprint 43) | 5 teams · 29 engineers · 1716h cap · 1071h scheduled · 645h unreserved · 0 at risk |
+| Phoenix baseline (Sprint 43) | 360h cap · 132h scheduled · 228h unreserved · **Feasible** |
+| AHA-101 breakdown & forecast | 8 stories · 16 subtasks · 160h · **11 Jan 2027** (target 15 Jan) |
+| Priya Nair leave (10–16 Dec) | −30h (cap 360h → 330h) · AHA-101 **18 Jan (At risk)** |
+| Recovery (3 draft moves) | AHA-101 **12 Jan (On track)** · Phoenix back to **Feasible** |
 | Nova shortage (Sprint 44) | 84h cap · 0h free · 84h gap · **REQ-101** filled by **Orion** (`OR-04`, 0 moves) |
-| Vega Java need (Sprint 44–45) | **REQ-103** filled by **Atlas** (`AT-04`, **8 draft moves**, Atlas stays On track) |
+| Vega Java need (Sprint 44–45) | **REQ-103** filled by **Atlas** (`AT-04`, **8 draft moves**, gap `102h → 0h`, Atlas stays On track) |
 
 ---
 

@@ -26,6 +26,21 @@ const SKILLS = ['Mobile', 'React', 'API', 'Java', 'SQL', 'QA', 'Backend', 'Front
 const isDraft = (story: Story) => !story.imported && !story.published;
 const dayNum = (iso?: string | null) => (iso ? Math.floor(Date.parse(`${iso}T12:00:00Z`) / 86_400_000) : null);
 
+function defaultLeaveEnd(asOf: string, weekdays: Weekday[], holidays: string[], count = 5): string {
+  const day = new Date(`${asOf}T12:00:00Z`);
+  let found = 0;
+  for (let i = 0; i < 30; i += 1) {
+    const iso = day.toISOString().slice(0, 10);
+    const weekday = (((day.getUTCDay() + 6) % 7) + 1) as Weekday;
+    if (weekdays.includes(weekday) && !holidays.includes(iso)) {
+      found += 1;
+      if (found >= count) return iso;
+    }
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return asOf;
+}
+
 function ScenarioVisual({
   person,
   start,
@@ -206,7 +221,9 @@ export function ScenarioDialog({
     initial?.memberId ?? people.find((entry) => entry.id === 'priya')?.id ?? people[0]?.id ?? ''
   );
   const [start, setStart] = useState(initial?.start ?? view.workspace.asOf);
-  const [end, setEnd] = useState(initial?.end ?? '2026-12-15');
+  const [end, setEnd] = useState(
+    initial?.end ?? defaultLeaveEnd(view.workspace.asOf, view.teamCalendar.workingWeekdays, view.calendar.holidays, 5)
+  );
   const [includeManual, setIncludeManual] = useState(false);
   const [result, setResult] = useState<ScenarioPreview>();
   const [error, setError] = useState<string>();

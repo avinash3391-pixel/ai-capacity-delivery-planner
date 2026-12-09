@@ -25,7 +25,7 @@ const workingDates = (start: string, end: string, holidays: string[], weekdays: 
   return out;
 };
 
-const REFERENCE_AS_OF = '2026-12-09';
+const REFERENCE_AS_OF = '2026-12-10';
 export const RELAY_AS_OF = REFERENCE_AS_OF;
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
@@ -41,9 +41,9 @@ const offsetFromReference = (asOf: string) => {
 
 export const relayCalendar: Calendar = {
   sprints: [
-    { id: 43, name: 'Sprint 43', start: '2026-12-07', end: '2026-12-18' },
-    { id: 44, name: 'Sprint 44', start: '2026-12-21', end: '2027-01-01' },
-    { id: 45, name: 'Sprint 45', start: '2027-01-04', end: '2027-01-15' }
+    { id: 43, name: 'Sprint 43', start: '2026-12-10', end: '2026-12-23' },
+    { id: 44, name: 'Sprint 44', start: '2026-12-24', end: '2027-01-06' },
+    { id: 45, name: 'Sprint 45', start: '2027-01-07', end: '2027-01-20' }
   ],
   holidays: ['2026-12-25', '2027-01-01'],
   workingWeekdays: [1, 2, 3, 4, 5],
@@ -56,7 +56,7 @@ export const relayCalendar: Calendar = {
   }
 };
 
-/** A demo calendar with the same sprint shape, moved so the reference snapshot (9 Dec) becomes `asOf`. */
+/** A demo calendar with the same sprint shape, moved so the reference snapshot (10 Dec) becomes `asOf`. */
 export function createRelayCalendar(asOf = REFERENCE_AS_OF): Calendar {
   const offset = offsetFromReference(asOf);
   if (offset === 0) return structuredClone(relayCalendar);
@@ -165,7 +165,7 @@ function phoenix(): Workspace {
   });
   const execution: Record<string, Partial<Story>> = {
     'API-311': { status: 'In progress', logged: 8, remaining: 28 },
-    'API-312': { status: 'Closed', logged: 10, remaining: 0, closedOn: '2026-12-08' },
+    'API-312': { status: 'Closed', logged: 10, remaining: 0, closedOn: '2026-12-10' },
     'API-313': { status: 'To do', logged: 0, remaining: 24 },
     'CAP-421': { status: 'In progress', logged: 10, remaining: 26 },
     'CAP-422': { status: 'To do', logged: 0, remaining: 24 },
@@ -175,7 +175,7 @@ function phoenix(): Workspace {
       status: 'Blocked',
       logged: 4,
       remaining: 8,
-      readyOn: '2026-12-10',
+      readyOn: '2026-12-11',
       blocker: 'Waiting for session API response contract',
       blockerOwnerId: 'arjun',
       blockerItemId: 'API-311'
@@ -221,7 +221,7 @@ function phoenix(): Workspace {
         jira: 'MOB-200',
         title: 'Offline forecast collaboration',
         priority: 'P1',
-        target: '2027-01-12',
+        target: '2027-01-15',
         color: '#7463e9',
         description:
           'Enable forecast editing when a Collaborator mobile user loses connectivity. Preserve local changes, synchronize safely after reconnect, and clearly communicate offline status.',
@@ -237,7 +237,7 @@ function phoenix(): Workspace {
         jira: 'API-310',
         title: 'API validation framework',
         priority: 'P1',
-        target: '2026-12-22',
+        target: '2026-12-24',
         color: '#2588cf',
         description: 'Standardize service validation and error handling.',
         criteria: ['Validation errors are consistent.', 'Regression checks pass.'],
@@ -250,7 +250,7 @@ function phoenix(): Workspace {
         jira: 'CAP-420',
         title: 'Capacity reporting changes',
         priority: 'P2',
-        target: '2026-12-24',
+        target: '2026-12-29',
         color: '#18a58a',
         description: 'Improve resource capacity reports and filters.',
         criteria: ['New filters return accurate results.'],
@@ -263,7 +263,7 @@ function phoenix(): Workspace {
         jira: 'MOB-180',
         title: 'Mobile stability carry-over',
         priority: 'P1',
-        target: '2026-12-18',
+        target: '2026-12-23',
         color: '#d7903c',
         description: 'Complete unfinished stability fixes from the previous sprint.',
         criteria: ['Existing regression cases pass.'],
@@ -396,11 +396,11 @@ function networkTeam(info: TeamInfo): Workspace {
       if (info.id === 'orion' && [3, 4, 8, 9].includes(index)) return;
       const partTime = PART_TIME[member.id] as (typeof PART_TIME)[string] | undefined;
       const chunks = partTime
-        ? sprint.id !== 45
+        ? sprint.id === 44
           ? [4, 4, 4, 5]
           : [5, 5, 5, 6]
         : info.id === 'atlas'
-          ? sprint.id !== 45
+          ? sprint.id === 44
             ? [8, 8, 9, 9]
             : [10, 10, 11, 11]
           : [full];
@@ -521,7 +521,7 @@ function createRelayNetworkSeed(): Network {
 
 /**
  * Keep the reference fixture deterministic for tests, or move the whole delivery timeline
- * so its 9 Dec snapshot becomes `asOf`. Public holidays remain real dates; only story,
+ * so its 10 Dec snapshot becomes `asOf`. Public holidays remain real dates; only story,
  * requirement and sprint-relative dates move.
  */
 export function createRelayNetwork(asOf = REFERENCE_AS_OF): Network {

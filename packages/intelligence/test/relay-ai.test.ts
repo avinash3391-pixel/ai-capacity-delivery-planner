@@ -26,7 +26,7 @@ describe('RelayAssistant', () => {
     const assistant = new RelayAssistant(service(), { models: null, shield: new HeuristicPromptShield() });
     const answer = await assistant.answer(actor, 'phoenix', 'How can you help me?');
 
-    expect(answer.text).toContain('288h capacity');
+    expect(answer.text).toContain('360h capacity');
     expect(answer.table?.rows.map((row) => row[0])).toEqual([
       'Execution intelligence',
       'Requirement intelligence',
@@ -91,7 +91,7 @@ describe('RelayAssistant', () => {
 
   it('uses the deterministic engine for an inline leave answer without an external model', async () => {
     const assistant = new RelayAssistant(service(), { models: null, shield: new HeuristicPromptShield() });
-    const answer = await assistant.answer(actor, 'phoenix', 'What if Priya takes five days of leave from 9 Dec?');
+    const answer = await assistant.answer(actor, 'phoenix', 'What if Priya takes five days of leave from 10 Dec?');
 
     expect(answer.text).toContain('30h');
     expect(answer.table?.rows.some((row) => row[0] === 'AHA-104')).toBe(true);

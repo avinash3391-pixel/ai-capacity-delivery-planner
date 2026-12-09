@@ -20,7 +20,7 @@ const service = (breakdown?: BreakdownProvider) =>
     seed: createRelayNetwork,
     audit: new MemoryAuditLog(),
     breakdown,
-    clock: () => new Date('2026-12-09T10:00:00Z')
+    clock: () => new Date('2026-12-10T10:00:00Z')
   });
 
 describe('relay service', () => {
@@ -34,9 +34,9 @@ describe('relay service', () => {
       });
     const later = await at('2026-12-11').workspaceView(viewer, 'phoenix');
     expect(later.workspace.asOf).toBe('2026-12-11');
-    // 6 people × 6 productive hours × 6 working days left (11 and 14–18 Dec).
-    expect(later.perSprint[43].totals.cap).toBe(216);
-    expect((await at('2026-11-27').workspaceView(viewer, 'phoenix')).workspace.asOf).toBe('2026-12-09');
+    // 6 people × 6 productive hours × 9 working days left (11, 14–18, 21–23 Dec).
+    expect(later.perSprint[43].totals.cap).toBe(324);
+    expect((await at('2026-11-27').workspaceView(viewer, 'phoenix')).workspace.asOf).toBe('2026-12-10');
   });
 
   it('lets a manager set the team’s location, hours and working week', async () => {
@@ -67,7 +67,7 @@ describe('relay service', () => {
     expect(result.view.teamCalendar).toMatchObject({ location: 'UK', hoursPerDay: 7.5, productiveHours: 5.5 });
     expect(result.view.workspace.members.every((member) => member.work === 7.5)).toBe(true);
     // 7.5 h × 75% = 5.625 h, rounded to 5.5 h; 28 Dec becomes a UK holiday in Sprint 44.
-    expect(result.view.perSprint[43].totals.cap).toBe(6 * 5.5 * 8);
+    expect(result.view.perSprint[43].totals.cap).toBe(6 * 5.5 * 10);
     expect(result.view.perSprint[44].workingDays).toBe(7);
   });
 
@@ -88,7 +88,7 @@ describe('relay service', () => {
     const neha = result.view.workspace.members.find((member) => member.id === 'neha');
     expect(neha).toMatchObject({ work: 6, weekdays: [1, 2, 3, 4], location: 'US' });
     const load = result.view.schedule.utilization[43].find((entry) => entry.id === 'neha');
-    expect(load?.cap).toBe(6 * 4.5);
+    expect(load?.cap).toBe(8 * 4.5);
     await expect(
       relay.execute(manager('phoenix'), 'phoenix', {
         kind: 'add-leave',
@@ -107,7 +107,7 @@ describe('relay service', () => {
     );
     const view = await relay.workspaceView(viewer, 'phoenix');
     expect(view.canManage).toBe(false);
-    expect(view.perSprint[43].totals).toEqual({ cap: 288, used: 120 });
+    expect(view.perSprint[43].totals).toEqual({ cap: 360, used: 132 });
   });
 
   it('aggregates every team for the program role and keeps the portfolio read-only', async () => {
@@ -124,8 +124,8 @@ describe('relay service', () => {
     expect(portfolio.totals.scheduled).toBe(exchange.teams.reduce((sum, team) => sum + team.metrics.used, 0));
     expect(portfolio.totals.unreserved).toBe(portfolio.totals.capacity - portfolio.totals.scheduled);
     expect(portfolio.teams.find((team) => team.id === 'phoenix')).toMatchObject({
-      capacity: 288,
-      scheduled: 120,
+      capacity: 360,
+      scheduled: 132,
       canManage: false
     });
   });
@@ -161,7 +161,7 @@ describe('relay service', () => {
       calendar: relayCalendar,
       seed: createRelayNetwork,
       audit: new MemoryAuditLog(),
-      clock: () => new Date('2026-12-09T10:00:00Z'),
+      clock: () => new Date('2026-12-10T10:00:00Z'),
       allowDemoReset: true
     });
     await expect(sandbox.resetDemo(viewer)).rejects.toBeInstanceOf(RelayAccessError);

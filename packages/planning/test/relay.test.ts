@@ -15,42 +15,42 @@ const withDrafts = (ws = phoenix()) => {
 };
 const forecast = (ws: Relay.Workspace, id = 'AHA-101') =>
   Relay.schedule(ws, calendar).forecasts.find((entry) => entry.id === id);
-const AT = '2026-12-09T10:00:00Z';
+const AT = '2026-12-10T10:00:00Z';
 
 describe('relay planning engine (parity with the Relay reference)', () => {
   it('anchors the live demo sprint to the supplied date without moving public holidays', () => {
     const live = createRelayCalendar('2026-11-27');
     const net = createRelayNetwork('2026-11-27');
     expect(live.sprints.map((sprint) => [sprint.id, sprint.start, sprint.end])).toEqual([
-      [43, '2026-11-25', '2026-12-06'],
-      [44, '2026-12-09', '2026-12-20'],
-      [45, '2026-12-23', '2027-01-03']
+      [43, '2026-11-27', '2026-12-10'],
+      [44, '2026-12-11', '2026-12-24'],
+      [45, '2026-12-25', '2027-01-07']
     ]);
     expect(live.holidays).toEqual(['2026-12-25', '2027-01-01']);
     expect(net.workspaces.phoenix.asOf).toBe('2026-11-27');
     expect(net.workspaces.phoenix.stories.find((story) => story.id === 'API-312')).toMatchObject({
       status: 'Closed',
-      closedOn: '2026-11-26'
+      closedOn: '2026-11-27'
     });
     const out = Relay.schedule(net.workspaces.phoenix, live);
-    expect(Relay.sprintTotals(net.workspaces.phoenix, out, 43)).toEqual({ cap: 216, used: 108 });
+    expect(Relay.sprintTotals(net.workspaces.phoenix, out, 43)).toEqual({ cap: 360, used: 132 });
   });
   it('computes reserve-adjusted capacity and the Jira snapshot', () => {
     const ws = phoenix();
     const out = Relay.schedule(ws, calendar);
-    expect(Relay.sprintTotals(ws, out, 43)).toEqual({ cap: 288, used: 120 });
+    expect(Relay.sprintTotals(ws, out, 43)).toEqual({ cap: 360, used: 132 });
     const progress = Relay.progress(ws, 43);
     expect([progress.total, progress.closed, progress.remaining]).toEqual([8, 1, 144]);
-    expect(Relay.carryover(ws, calendar, 43).reduce((sum, row) => sum + row.carry, 0)).toBe(24);
+    expect(Relay.carryover(ws, calendar, 43).reduce((sum, row) => sum + row.carry, 0)).toBe(12);
   });
 
-  it('breaks AHA-101 into 8 stories / 160 h and plans it for 8 Jan against 12 Jan', () => {
+  it('breaks AHA-101 into 8 stories / 160 h and plans it for 11 Jan against 15 Jan', () => {
     const ws = withDrafts();
     const drafts = ws.stories.filter((story) => story.requirementId === 'AHA-101');
     expect([drafts.length, drafts.reduce((sum, story) => sum + story.estimate, 0)]).toEqual([8, 160]);
     expect(forecast(ws)?.status).toBe('Needs planning');
     const planned = Relay.autoPlan(ws, calendar);
-    expect(forecast(planned)).toMatchObject({ status: 'On track', end: '2027-01-08' });
+    expect(forecast(planned)).toMatchObject({ status: 'On track', end: '2027-01-11' });
     expect(Relay.canApprove(planned, calendar)).toBe(true);
   });
 
@@ -68,22 +68,22 @@ describe('relay planning engine (parity with the Relay reference)', () => {
 
   it('simulates leave on any plan, reports lost hours in the right sprint and checks every requirement', () => {
     const planned = Relay.autoPlan(withDrafts(), calendar);
-    const s43 = Relay.simulateLeave(planned, calendar, { memberId: 'priya', start: '2026-12-09', end: '2026-12-15' });
+    const s43 = Relay.simulateLeave(planned, calendar, { memberId: 'priya', start: '2026-12-10', end: '2026-12-16' });
     expect(s43.lostBySprint).toEqual([{ sprintId: 43, hours: 30 }]);
     expect(s43.impact.find((entry) => entry.id === 'AHA-101')).toMatchObject({
-      withLeave: { status: 'At risk', end: '2027-01-15' },
-      recovery: { status: 'On track', end: '2027-01-11' }
+      withLeave: { status: 'At risk', end: '2027-01-18' },
+      recovery: { status: 'On track', end: '2027-01-12' }
     });
     expect(s43.impact.map((entry) => entry.id)).toContain('AHA-104');
     expect(s43.restores).toBe(true);
 
-    const s44 = Relay.simulateLeave(planned, calendar, { memberId: 'priya', start: '2026-12-21', end: '2026-12-28' });
+    const s44 = Relay.simulateLeave(planned, calendar, { memberId: 'priya', start: '2026-12-24', end: '2026-12-31' });
     expect(s44.lostBySprint).toEqual([{ sprintId: 44, hours: 30 }]);
 
     const committedOnly = Relay.simulateLeave(phoenix(), calendar, {
       memberId: 'priya',
-      start: '2026-12-09',
-      end: '2026-12-15'
+      start: '2026-12-10',
+      end: '2026-12-16'
     });
     expect(committedOnly.impact.length).toBeGreaterThan(0);
     expect(committedOnly.notes.join(' ')).toMatch(/No draft work/);
@@ -92,12 +92,12 @@ describe('relay planning engine (parity with the Relay reference)', () => {
   it('keeps manual allocations through recovery unless the manager allows re-allocation', () => {
     const planned = Relay.autoPlan(withDrafts(), calendar);
     const manual = Relay.assignStory(planned, 'MOB-206', { assigneeId: 'maya' });
-    const kept = Relay.simulateLeave(manual, calendar, { memberId: 'priya', start: '2026-12-09', end: '2026-12-15' });
+    const kept = Relay.simulateLeave(manual, calendar, { memberId: 'priya', start: '2026-12-10', end: '2026-12-16' });
     expect(kept.recovery.stories.find((story) => story.id === 'MOB-206')?.assigneeId).toBe('maya');
     const reallocated = Relay.simulateLeave(
       manual,
       calendar,
-      { memberId: 'priya', start: '2026-12-09', end: '2026-12-15' },
+      { memberId: 'priya', start: '2026-12-10', end: '2026-12-16' },
       { includeManual: true }
     );
     expect(reallocated.recovery.stories.find((story) => story.id === 'MOB-206')?.manual).toBeFalsy();
@@ -110,7 +110,7 @@ describe('relay planning engine (parity with the Relay reference)', () => {
     expect(moved.requirements.find((req) => req.id === 'AHA-101')).toMatchObject({
       startSprint: 44,
       targetSprint: 45,
-      target: '2027-01-15'
+      target: '2027-01-20'
     });
     const planned = Relay.autoPlan(moved, calendar);
     const row = Relay.roadmap(planned, calendar).find((entry) => entry.requirement.id === 'AHA-101');
@@ -329,8 +329,8 @@ describe('relay shared capacity calculation', () => {
     expect(Relay.capacity(calendar, atlas, partTime, '2026-12-11')).toBe(0);
     expect(Relay.capacity(calendar, atlas, partTime, '2026-12-12')).toBe(0);
     const load = Relay.schedule(atlas, calendar).utilization[43].find((entry) => entry.id === 'atlas-10');
-    // Wed 9, Thu 10, Mon 14 – Thu 17 Dec: 6 days × 4.5 h.
-    expect(load?.cap).toBe(27);
+    // Thu 10, Mon 14 – Thu 17, Mon 21 – Wed 23 Dec: 8 Mon–Thu days × 4.5 h.
+    expect(load?.cap).toBe(36);
   });
 
   it('applies each location’s public holidays only to people in that location', () => {
@@ -342,7 +342,7 @@ describe('relay shared capacity calculation', () => {
     expect(Relay.capacity(calendar, orion, orion.members[0], '2026-12-28')).toBe(6);
     const londoner = { ...orion.members[0], location: 'UK' };
     expect(Relay.capacity(calendar, orion, londoner, '2026-12-28')).toBe(0);
-    expect(Relay.teamWorkingDates(calendar, nova, '2026-12-21', '2027-01-01')).toHaveLength(7);
+    expect(Relay.teamWorkingDates(calendar, nova, '2026-12-24', '2027-01-06')).toHaveLength(7);
   });
 
   it('honours a team working week other than Monday to Friday', () => {
@@ -352,6 +352,6 @@ describe('relay shared capacity calculation', () => {
     };
     const friday = Relay.capacity(calendar, ws, ws.members[0], '2026-12-11');
     expect(friday).toBe(0);
-    expect(Relay.sprintTotals(ws, Relay.schedule(ws, calendar), 43).cap).toBe(6 * 6 * 6);
+    expect(Relay.sprintTotals(ws, Relay.schedule(ws, calendar), 43).cap).toBe(6 * 6 * 8);
   });
 });

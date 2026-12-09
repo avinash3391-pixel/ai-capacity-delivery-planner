@@ -51,7 +51,7 @@ The seed has illustrative calendars for India (Phoenix, Orion, Atlas), the Unite
 
 **Planning date.** Capacity is counted from the planning date. It follows the calendar: once today passes the stored date, every team plans from today, so days that have gone stop counting as available. Remaining story effort only changes when Jira reports progress.
 
-For repeatable local demonstrations, set `DEMO_AS_OF_DATE=2026-12-10` with `DATA_SOURCE=mock`, `DATA_STORE=memory` and a non-production environment, then restart the planning API. The existing date-relative fixture and calendar are initialized at that date and the Relay clock stays fixed. No fixture definitions or scheduling rules are changed. Leave the setting unset for normal system-clock behavior. The 9 Dec runbook values are reference-snapshot assertions; rehearse the shifted dates and capacity before presenting. The equivalent five-working-day Priya leave example for 10 Dec is 10–16 Dec.
+For repeatable local demonstrations, set `DEMO_AS_OF_DATE=2026-12-10` with `DATA_SOURCE=mock`, `DATA_STORE=memory` and a non-production environment, then restart the planning API. The Relay reference calendar starts Sprint 43 on **10 Dec 2026** (`10 Dec – 23 Dec`, `24 Dec – 6 Jan`, `7 Jan – 20 Jan`) and keeps the Relay clock fixed. Leave the setting unset for normal system-clock behavior. The five-working-day Priya leave example is **10–16 Dec** (`−30h`).
 
 **Loans.** A loan at 50% or 100% takes that share of the lent engineer's own productive day on each date. On the lender's leave, holidays or days off, nothing is transferred that day. The hours the lender loses equal the hours the borrower gains, so total network capacity never changes. Before a match, a request's hours are estimated from the requesting team's working days and standard productive day.
 
@@ -81,13 +81,13 @@ For the full 25-minute board presenter script with narration, reset steps, and e
 
 Start the API (`LLM_ENABLED=false`, `DATA_SOURCE=mock`, `DATA_STORE=memory`) and web app, open `http://localhost:5173/`. To reset between runs, click **Settings → Reset demo data → Confirm reset** (or restart the API); to undo only leave, remove it in **My team → People & availability**.
 
-1. **Program overview** (Acting as **Program manager**) — 5 teams, 29 engineers, 1371h capacity, 875h scheduled, read-only drill-down.
-2. **Overview & Sprint progress** (Acting as **Alex Morgan · Phoenix manager**) — 288h remaining capacity, 120h scheduled, **Feasible**, Jira snapshot and carry-over.
+1. **Program overview** (Acting as **Program manager**) — 5 teams, 29 engineers, 1716h capacity, 1071h scheduled, 0 at risk, read-only drill-down.
+2. **Overview & Sprint progress** (Acting as **Alex Morgan · Phoenix manager**) — 360h remaining capacity, 132h scheduled, **Feasible**, Jira snapshot and carry-over.
 3. **Sprint planning → Backlog** — select **AHA-101 · Offline forecast collaboration** and click **Generate stories with AI** (8 stories, 16 subtasks, 160h).
 4. **Build sprint plan** — review/override the proposal and apply the draft allocation (do not publish yet).
-5. **Delivery forecast** — AHA-101 forecast **8 Jan 2027** against the requested 12 Jan.
-6. **Simulate change** — Priya Nair, 9–15 Dec (5 working days, −30h). Review the graphical **Original (8 Jan) / With leave (15 Jan, At risk) / Recovery (11 Jan, On track)** timeline.
-7. Click **Apply leave only** and open **Overview** to show Delivery health flip to **At risk** (258h capacity), then re-plan AHA-101 (or apply recovery) to return to **11 Jan (On track)** and **Feasible**.
+5. **Delivery forecast** — AHA-101 forecast **11 Jan 2027** against the requested 15 Jan.
+6. **Simulate change** — Priya Nair, 10–16 Dec (5 working days, −30h). Review the graphical **Original (11 Jan) / With leave (18 Jan, At risk) / Recovery (12 Jan, On track)** timeline.
+7. Click **Apply leave only** and open **Overview** to show Delivery health flip to **At risk** (330h capacity), then re-plan AHA-101 (or apply recovery) to return to **12 Jan (On track)** and **Feasible**.
 8. **Review plan → Approve plan**, then **Publish to mock Jira**; verify published stories in **Sprint progress**.
 
 ### Capacity exchange

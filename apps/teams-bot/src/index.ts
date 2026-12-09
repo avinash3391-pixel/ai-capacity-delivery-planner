@@ -51,12 +51,14 @@ const planner = new CapacityPlannerAgent(datasets, defaultEpicId(config), {
   rateLimiter: platform.rateLimiter,
   managerEdits: new ManagerEditService(datasets, platform)
 });
-const relayAsOf = new Date().toISOString().slice(0, 10);
+const relayClock = config.demoAsOfDate ? () => new Date(`${config.demoAsOfDate}T12:00:00Z`) : () => new Date();
+const relayAsOf = relayClock().toISOString().slice(0, 10);
 const relay = new RelayService({
   store: platform.relay,
   calendar: createRelayCalendar(relayAsOf),
   seed: () => createRelayNetwork(relayAsOf),
-  audit: platform.audit
+  audit: platform.audit,
+  clock: relayClock
 });
 const relayAssistant = createRelayAssistant(relay, config);
 const relayThreads = new Map<string, RelayConversationTurn[]>();
