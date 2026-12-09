@@ -53,7 +53,13 @@ export function validateDeliveryAssessment(
     issues.push({
       code: 'MISSING_PLANNING_WINDOW',
       severity: 'ERROR',
-      message: 'A start and end date are required for the capacity figures used in this assessment.'
+      message: 'A start and end date are required for the capacity figures used in this assessment.',
+      requiredInputs: [
+        { name: 'planningStartDate', label: 'Development start date', type: 'date', required: true },
+        { name: 'planningEndDate', label: 'Development end date', type: 'date', required: true },
+        { name: 'hoursPerWorkday', label: 'Hours per workday', type: 'number', required: true },
+        { name: 'workdaysPerWeek', label: 'Workdays per week', type: 'number', required: true }
+      ]
     });
   } else if (
     !isIsoDate(planningWindow.startDate) ||
@@ -63,7 +69,23 @@ export function validateDeliveryAssessment(
     issues.push({
       code: 'INVALID_PLANNING_WINDOW',
       severity: 'ERROR',
-      message: 'The configured planning window is not a valid ordered date range.'
+      message: 'The configured planning window is not a valid ordered date range.',
+      requiredInputs: [
+        {
+          name: 'planningStartDate',
+          label: 'Development start date',
+          type: 'date',
+          required: true,
+          currentValue: planningWindow.startDate
+        },
+        {
+          name: 'planningEndDate',
+          label: 'Development end date',
+          type: 'date',
+          required: true,
+          currentValue: planningWindow.endDate
+        }
+      ]
     });
   }
 
@@ -85,7 +107,17 @@ export function validateDeliveryAssessment(
     issues.push({
       code: 'STALE_REQUESTED_TARGET',
       severity: 'ERROR',
-      message: `Requested delivery date ${requestedTargetDate} is before the data as-of date ${asOfDate}.`
+      message: `Requested delivery date ${requestedTargetDate} is before the data as-of date ${asOfDate}.`,
+      requiredInputs: [
+        {
+          name: 'targetDate',
+          label: 'Updated delivery target',
+          type: 'date',
+          required: true,
+          subjectId: epicId,
+          currentValue: requestedTargetDate
+        }
+      ]
     });
   }
 
@@ -132,7 +164,16 @@ export function validateDeliveryAssessment(
           code: 'MISSING_DEPENDENCY_FORECAST',
           severity: 'ERROR',
           message: `${dependency.name} (${dependency.ownerTeam}) has no forecast date, so work that depends on it cannot be scheduled.`,
-          source: dependency.id
+          source: dependency.id,
+          requiredInputs: [
+            {
+              name: 'dependencyForecastDate',
+              label: `${dependency.name} forecast date`,
+              type: 'date',
+              required: true,
+              subjectId: dependency.id
+            }
+          ]
         });
       }
     }
@@ -245,7 +286,12 @@ function buildSourceEvidence(
   asOfDate: string | undefined,
   issues: ValidationIssue[]
 ): SourceEvidence[] {
-  const labels = dataset.dataSource === 'REAL' ? (['JIRA', 'WORKDAY', 'AHA'] as const) : (['MOCK'] as const);
+  const labels =
+    dataset.dataSource === 'REAL'
+      ? (['JIRA', 'WORKDAY', 'AHA'] as const)
+      : dataset.dataSource === 'HYBRID'
+        ? (['JIRA', 'MOCK'] as const)
+        : (['MOCK'] as const);
   return labels
     .filter((source) => source !== 'AHA' || dataset.sourceTimestamps?.aha !== undefined)
     .map((source) => {

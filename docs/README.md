@@ -10,7 +10,10 @@ All project documentation lives in this folder. The root [README](../README.md) 
 | Understand the assistant, tools, models, guardrails and knowledge (RAG) | [intelligence.md](intelligence.md) |
 | Look up storage, schema, messaging, caching and the learning store | [data-platform.md](data-platform.md) |
 | Connect Jira, Workday, Aha!, Microsoft Graph, Confluence or SharePoint | [integrations.md](integrations.md) |
-| Use Teams, Microsoft 365 Copilot, the API, MCP, the dashboard or the CLI | [channels.md](channels.md) |
+| Use Teams, Microsoft 365 Copilot, the API, MCP, the Planner UI or the CLI | [channels.md](channels.md) |
+| Add/remove members, including cross-team capacity, and manage leave/planning inputs | [manager-controls.md](manager-controls.md) |
+| Plan sprints with AI, simulate leave, publish to Jira, and share idle people across teams (Relay) | [relay.md](relay.md) |
+| Review the application technology stack | [tech-stack.md](tech-stack.md) |
 | Find a setting or feature flag | [configuration.md](configuration.md) |
 | Deploy to Azure and set up continuous delivery | [deployment.md](deployment.md) |
 | Operate it: telemetry, runbooks, troubleshooting | [operations.md](operations.md) |

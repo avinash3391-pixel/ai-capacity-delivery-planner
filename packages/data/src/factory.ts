@@ -4,8 +4,17 @@ import type { AppConfig, StoreConfig } from '@planner/platform';
 import { AzureBlobStore, ServiceBusMessageBus } from './azure.js';
 import { createMemoryDataPlatform } from './memory.js';
 import type { DataPlatform } from './ports.js';
-import { PostgresAuditLog, PostgresDatasetStore, PostgresLearningStore, PostgresOutbox } from './postgres.js';
+import {
+  PostgresAuditLog,
+  PostgresDatasetStore,
+  PostgresLearningStore,
+  PostgresManagerLeaveStore,
+  PostgresManagerMembershipStore,
+  PostgresManagerPlanningSettingsStore,
+  PostgresOutbox
+} from './postgres.js';
 import { connectRedis, RedisCache, RedisIdempotencyStore, RedisRateLimiter } from './redis.js';
+import { PostgresRelayStore } from './relay-store.js';
 
 const POSTGRES_ENTRA_SCOPE = 'https://ossrdbms-aad.database.windows.net/.default';
 
@@ -38,9 +47,13 @@ export async function createDataPlatform(config: AppConfig): Promise<DataPlatfor
   return {
     kind: 'azure',
     datasets: new PostgresDatasetStore(pool),
+    managerLeaves: new PostgresManagerLeaveStore(pool),
+    managerMembership: new PostgresManagerMembershipStore(pool),
+    managerPlanning: new PostgresManagerPlanningSettingsStore(pool),
     audit: new PostgresAuditLog(pool),
     learning: new PostgresLearningStore(pool),
     outbox: new PostgresOutbox(pool),
+    relay: new PostgresRelayStore(pool),
     bus: bus ?? platform.bus,
     cache: redis ? new RedisCache(redis) : platform.cache,
     idempotency: redis ? new RedisIdempotencyStore(redis) : platform.idempotency,

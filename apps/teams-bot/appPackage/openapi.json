@@ -20,7 +20,9 @@
       "get": {
         "operationId": "getMe",
         "summary": "Signed-in principal and roles",
-        "tags": ["identity"],
+        "tags": [
+          "identity"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -52,7 +54,9 @@
       "get": {
         "operationId": "listTools",
         "summary": "Planning tools available to the caller, with JSON schemas",
-        "tags": ["tools"],
+        "tags": [
+          "tools"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -84,7 +88,9 @@
       "post": {
         "operationId": "invokeTool",
         "summary": "Invoke a planning tool by name (RBAC, validation, rate limits and approvals apply)",
-        "tags": ["tools"],
+        "tags": [
+          "tools"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -154,7 +160,9 @@
       "get": {
         "operationId": "getCapacity",
         "summary": "Team capacity, equation and skill coverage",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -198,7 +206,9 @@
       "get": {
         "operationId": "getAssessment",
         "summary": "Validated delivery assessment for a target date or an earliest-date forecast",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -225,7 +235,64 @@
             "schema": {
               "default": "TARGET_DATE",
               "type": "string",
-              "enum": ["TARGET_DATE", "DELIVERY_FORECAST"]
+              "enum": [
+                "TARGET_DATE",
+                "DELIVERY_FORECAST"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (ETag)"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/sprints/{sprintName}/estimate": {
+      "get": {
+        "operationId": "estimateSprint",
+        "summary": "Skill-aware P25/P50/P75 effort, completion and required working days for a sprint",
+        "tags": [
+          "planning"
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprintName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -262,7 +329,9 @@
       "get": {
         "operationId": "getSchedule",
         "summary": "Day-by-day schedule and critical path",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -316,7 +385,9 @@
       "get": {
         "operationId": "getForecast",
         "summary": "Seeded Monte Carlo completion range (uncalibrated label)",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -360,7 +431,9 @@
       "get": {
         "operationId": "getRisks",
         "summary": "Delivery risks and the deterministic risk index",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -414,7 +487,9 @@
       "get": {
         "operationId": "getRecommendations",
         "summary": "Evaluated recovery options and the combined recovery plan",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -468,7 +543,9 @@
       "get": {
         "operationId": "findSkills",
         "summary": "People with a skill, ranked with reasons",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -522,7 +599,9 @@
       "get": {
         "operationId": "getDependencies",
         "summary": "External dependencies and affected work",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -566,7 +645,9 @@
       "get": {
         "operationId": "listWorkItems",
         "summary": "Open work items (cursor pagination)",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -583,7 +664,43 @@
             "schema": {
               "default": "ALL",
               "type": "string",
-              "enum": ["ALL", "BUGS", "CARRY_OVER", "UNASSIGNED"]
+              "enum": [
+                "ALL",
+                "OPEN",
+                "BUGS",
+                "CARRY_OVER",
+                "UNASSIGNED"
+              ]
+            }
+          },
+          {
+            "name": "epicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "statusName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
             }
           },
           {
@@ -640,7 +757,9 @@
       "post": {
         "operationId": "simulateScenario",
         "summary": "What-if comparison of scenario operations against the baseline",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -678,7 +797,9 @@
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["DEFER_WORK"]
+                              "enum": [
+                                "DEFER_WORK"
+                              ]
                             },
                             "workItemId": {
                               "type": "string",
@@ -688,14 +809,19 @@
                               "type": "string"
                             }
                           },
-                          "required": ["kind", "workItemId"]
+                          "required": [
+                            "kind",
+                            "workItemId"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["REASSIGN_WORK"]
+                              "enum": [
+                                "REASSIGN_WORK"
+                              ]
                             },
                             "workItemId": {
                               "type": "string",
@@ -706,14 +832,20 @@
                               "minLength": 1
                             }
                           },
-                          "required": ["kind", "workItemId", "employeeId"]
+                          "required": [
+                            "kind",
+                            "workItemId",
+                            "employeeId"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["ADD_LEAVE"]
+                              "enum": [
+                                "ADD_LEAVE"
+                              ]
                             },
                             "employeeId": {
                               "type": "string",
@@ -730,28 +862,40 @@
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                             }
                           },
-                          "required": ["kind", "employeeId", "startDate", "endDate"]
+                          "required": [
+                            "kind",
+                            "employeeId",
+                            "startDate",
+                            "endDate"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["REMOVE_PERSON"]
+                              "enum": [
+                                "REMOVE_PERSON"
+                              ]
                             },
                             "employeeId": {
                               "type": "string",
                               "minLength": 1
                             }
                           },
-                          "required": ["kind", "employeeId"]
+                          "required": [
+                            "kind",
+                            "employeeId"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["ADD_WORK"]
+                              "enum": [
+                                "ADD_WORK"
+                              ]
                             },
                             "count": {
                               "type": "integer",
@@ -774,20 +918,31 @@
                             "priority": {
                               "default": "HIGH",
                               "type": "string",
-                              "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+                              "enum": [
+                                "CRITICAL",
+                                "HIGH",
+                                "MEDIUM",
+                                "LOW"
+                              ]
                             },
                             "parentWorkItemId": {
                               "type": "string"
                             }
                           },
-                          "required": ["kind", "count", "hoursEach"]
+                          "required": [
+                            "kind",
+                            "count",
+                            "hoursEach"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["SHIFT_DEPENDENCY"]
+                              "enum": [
+                                "SHIFT_DEPENDENCY"
+                              ]
                             },
                             "dependencyId": {
                               "type": "string",
@@ -799,14 +954,20 @@
                               "maximum": 365
                             }
                           },
-                          "required": ["kind", "dependencyId", "days"]
+                          "required": [
+                            "kind",
+                            "dependencyId",
+                            "days"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["SET_TARGET"]
+                              "enum": [
+                                "SET_TARGET"
+                              ]
                             },
                             "workItemId": {
                               "type": "string",
@@ -818,14 +979,20 @@
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                             }
                           },
-                          "required": ["kind", "workItemId", "date"]
+                          "required": [
+                            "kind",
+                            "workItemId",
+                            "date"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["REDUCE_SCOPE"]
+                              "enum": [
+                                "REDUCE_SCOPE"
+                              ]
                             },
                             "parentWorkItemId": {
                               "type": "string",
@@ -839,17 +1006,28 @@
                             "maxPriority": {
                               "default": "MEDIUM",
                               "type": "string",
-                              "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+                              "enum": [
+                                "CRITICAL",
+                                "HIGH",
+                                "MEDIUM",
+                                "LOW"
+                              ]
                             }
                           },
-                          "required": ["kind", "parentWorkItemId", "percent"]
+                          "required": [
+                            "kind",
+                            "parentWorkItemId",
+                            "percent"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["ADD_TEMPORARY_CAPACITY"]
+                              "enum": [
+                                "ADD_TEMPORARY_CAPACITY"
+                              ]
                             },
                             "name": {
                               "type": "string",
@@ -867,10 +1045,18 @@
                                   },
                                   "level": {
                                     "type": "string",
-                                    "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED", "EXPERT"]
+                                    "enum": [
+                                      "BEGINNER",
+                                      "INTERMEDIATE",
+                                      "ADVANCED",
+                                      "EXPERT"
+                                    ]
                                   }
                                 },
-                                "required": ["name", "level"]
+                                "required": [
+                                  "name",
+                                  "level"
+                                ]
                               }
                             },
                             "hoursPerDay": {
@@ -890,14 +1076,22 @@
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                             }
                           },
-                          "required": ["kind", "name", "skills", "startDate", "endDate"]
+                          "required": [
+                            "kind",
+                            "name",
+                            "skills",
+                            "startDate",
+                            "endDate"
+                          ]
                         },
                         {
                           "type": "object",
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "enum": ["CHANGE_ESTIMATE"]
+                              "enum": [
+                                "CHANGE_ESTIMATE"
+                              ]
                             },
                             "workItemId": {
                               "type": "string",
@@ -909,7 +1103,11 @@
                               "maximum": 2000
                             }
                           },
-                          "required": ["kind", "workItemId", "remainingHours"]
+                          "required": [
+                            "kind",
+                            "workItemId",
+                            "remainingHours"
+                          ]
                         }
                       ]
                     }
@@ -920,7 +1118,692 @@
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                   }
                 },
-                "required": ["operations"]
+                "required": [
+                  "operations"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/leave": {
+      "get": {
+        "operationId": "listManagerLeaveOverrides",
+        "summary": "List active manager-reported leave overrides",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (ETag)"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveManagerLeaveOverride",
+        "summary": "Create or update manager-reported leave without writing back to Workday",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "employeeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "hoursPerDay": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 24
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "employeeId",
+                  "startDate",
+                  "endDate",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/leave/{id}/revoke": {
+      "post": {
+        "operationId": "revokeManagerLeaveOverride",
+        "summary": "Revoke an active manager-reported leave override",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/members": {
+      "get": {
+        "operationId": "listTeamMembers",
+        "summary": "Connector-known members and their effective planning-team status",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (ETag)"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/membership": {
+      "post": {
+        "operationId": "saveManagerMembershipOverride",
+        "summary": "Include or exclude a connector-known person from the planning team",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "employeeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "INCLUDE",
+                      "EXCLUDE"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "employeeId",
+                  "action",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/membership/{id}/revoke": {
+      "post": {
+        "operationId": "revokeManagerMembershipOverride",
+        "summary": "Remove a manager membership override and return to connector membership",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/planning": {
+      "get": {
+        "operationId": "getManagerPlanningSettings",
+        "summary": "Current manager-edited planning dates, target and working pattern",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (ETag)"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveManagerPlanningSettings",
+        "summary": "Create or update the planning values managers supplied when connector data was incomplete",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planningStartDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "planningEndDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "hoursPerWorkday": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 24
+                  },
+                  "workdaysPerWeek": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 7
+                  },
+                  "targetWorkItemId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "targetDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "currentSprintName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/planning/revoke": {
+      "post": {
+        "operationId": "revokeManagerPlanningSettings",
+        "summary": "Revert manager planning values to connector or configured data",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/manager-overrides/undo": {
+      "post": {
+        "operationId": "undoManagerEdit",
+        "summary": "Undo a manager edit within 24 hours using the undoToken it returned",
+        "tags": [
+          "governance"
+        ],
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
               }
             }
           }
@@ -955,7 +1838,9 @@
       "get": {
         "operationId": "getDataHealth",
         "summary": "As-of date, refresh times and source health",
-        "tags": ["planning"],
+        "tags": [
+          "planning"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -999,7 +1884,9 @@
       "get": {
         "operationId": "listAudit",
         "summary": "Recent audit events (managers and administrators)",
-        "tags": ["governance"],
+        "tags": [
+          "governance"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -1050,11 +1937,116 @@
         }
       }
     },
+    "/v1/teams/{teamId}/calibration": {
+      "get": {
+        "operationId": "getForecastCalibration",
+        "summary": "How past forecasts compared with actual completions (observed frequencies, not probabilities)",
+        "tags": [
+          "learning"
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (ETag)"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/teams/{teamId}/feedback": {
+      "get": {
+        "operationId": "getAssistantFeedback",
+        "summary": "Assistant feedback for the last N days, with negative ratings by intent (managers and administrators)",
+        "tags": [
+          "learning"
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (ETag)"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/teams/{teamId}/exports/plan.csv": {
       "get": {
         "operationId": "exportPlanCsv",
         "summary": "Schedule export as CSV",
-        "tags": ["exports"],
+        "tags": [
+          "exports"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -1109,7 +2101,9 @@
       "get": {
         "operationId": "exportPlanPptx",
         "summary": "Executive summary as PowerPoint",
-        "tags": ["exports"],
+        "tags": [
+          "exports"
+        ],
         "parameters": [
           {
             "name": "teamId",
@@ -1164,7 +2158,9 @@
       "post": {
         "operationId": "askAssistant",
         "summary": "Ask the planning assistant; reuse threadId for follow-ups",
-        "tags": ["assistant"],
+        "tags": [
+          "assistant"
+        ],
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1193,7 +2189,79 @@
                     "pattern": "^[\\w-]{8,64}$"
                   }
                 },
-                "required": ["message"]
+                "required": [
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/assistant/actions": {
+      "post": {
+        "operationId": "applyAssistantAction",
+        "summary": "Apply a manager edit or undo submitted from an assistant answer (form or button)",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "threadId": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{8,64}$"
+                  },
+                  "action": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "action"
+                ]
               }
             }
           }
@@ -1228,7 +2296,9 @@
       "post": {
         "operationId": "resolveApproval",
         "summary": "Approve or reject a pending write action",
-        "tags": ["assistant"],
+        "tags": [
+          "assistant"
+        ],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1245,7 +2315,10 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["threadId", "approved"]
+                "required": [
+                  "threadId",
+                  "approved"
+                ]
               }
             }
           }
@@ -1280,7 +2353,9 @@
       "get": {
         "operationId": "searchKnowledge",
         "summary": "Search team documents the caller may read",
-        "tags": ["knowledge"],
+        "tags": [
+          "knowledge"
+        ],
         "parameters": [
           {
             "name": "q",
@@ -1355,7 +2430,9 @@
                   "type": "string"
                 }
               },
-              "required": ["error"]
+              "required": [
+                "error"
+              ]
             }
           }
         }

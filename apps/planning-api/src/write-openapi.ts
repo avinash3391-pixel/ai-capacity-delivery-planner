@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { MockPlanningDatasetProvider } from '@planner/connectors';
-import { createMemoryDataPlatform } from '@planner/data';
+import { createMemoryDataPlatform, RelayService } from '@planner/data';
+import { createRelayNetwork, relayCalendar } from '@planner/fixtures';
 import { CapacityPlannerAgent, createPlanningTools, developmentAuthenticator } from '@planner/intelligence';
 import { buildServer } from './server.js';
 
@@ -19,14 +20,20 @@ export function toOpenApi30(document: Record<string, unknown>): Record<string, u
 }
 
 const datasets = new MockPlanningDatasetProvider();
+const platform = createMemoryDataPlatform();
 const { openapi } = buildServer({
   datasets,
   registry: createPlanningTools(),
   agent: new CapacityPlannerAgent(datasets, undefined, { models: null }),
-  platform: createMemoryDataPlatform(),
+  platform,
   epicId: 'PDS-117632',
   authenticate: developmentAuthenticator('phoenix'),
-  publicUrl: process.env.API_PUBLIC_URL ?? 'https://planner.example.com'
+  publicUrl: process.env.API_PUBLIC_URL ?? 'https://planner.example.com',
+  relay: new RelayService({
+    store: platform.relay,
+    calendar: relayCalendar,
+    seed: createRelayNetwork
+  })
 });
 const target = process.argv[2] ?? 'openapi.json';
 writeFileSync(

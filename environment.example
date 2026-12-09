@@ -2,7 +2,7 @@ PORT=3978
 NODE_ENV=development
 TEAMS_SKIP_AUTH=true
 
-# Use "mock" for the local demo or "real" for Jira + Workday.
+# Use "mock" for the local demo, "real" for Jira + Workday, or "hybrid" for live Jira with mock capacity/team fallback.
 DATA_SOURCE=mock
 # Mock scenarios: "baseline" preserves the recorded demo; "enriched" adds richer portfolio and staffing data.
 MOCK_SCENARIO=baseline
@@ -123,6 +123,9 @@ API_PORT=8090
 API_AUTH_MODE=dev
 ENTRA_TENANT_ID=
 ENTRA_API_AUDIENCE=
+# Least-privilege multi-team API access. Map Entra group object IDs to team IDs from the planning network.
+# Managers without a matching group retain only the configured VITE/default team.
+ENTRA_GROUP_TEAM_MAP={"00000000-0000-0000-0000-000000000001":["phoenix"]}
 # Comma-separated browser origins allowed to call the API (the dashboard, Teams tab host).
 API_ALLOWED_ORIGINS=http://localhost:5173
 API_PUBLIC_URL=

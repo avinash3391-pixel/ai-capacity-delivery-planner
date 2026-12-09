@@ -21,11 +21,34 @@ Per-turn state uses explicit nulls so nothing leaks between turns. Conversation 
 
 ### Intents
 
-`DELIVERY_PLAN`, `DELIVERY_FORECAST`, `CAPACITY`, `SPRINT_BANDWIDTH`, `WORK_OVERVIEW` (filters: all, bugs, carry-over, unassigned), `TEAM_ROSTER`, `SKILL_SEARCH`, `RECOMMENDATIONS`, `LEAVE_QUERY`, `SCENARIO`, `ESTIMATE`, `KNOWLEDGE`, `DATA_HEALTH`, `WRITE_ACTION` (`ADD_JIRA_COMMENT`, `PROPOSE_ASSIGNMENT`), `CLARIFY` and `HELP`. `HELP` matches the whole word only, so "helps" does not trigger it.
+`DELIVERY_PLAN`, `DELIVERY_FORECAST`, `CAPACITY`, `SPRINT_BANDWIDTH`, `WORK_OVERVIEW` (filters: all, open, bugs, carry-over, unassigned; optional epic, version and Jira workflow status), `TEAM_ROSTER`, `SKILL_SEARCH`, `RECOMMENDATIONS`, `LEAVE_QUERY`, `SCENARIO`, `ESTIMATE`, `KNOWLEDGE`, `DATA_HEALTH`, `WRITE_ACTION` (`ADD_JIRA_COMMENT`, `PROPOSE_ASSIGNMENT`), `MANAGER_EDIT`, `CLARIFY` and `HELP`. `HELP` matches the whole word only, so "helps" does not trigger it.
+
+`MANAGER_EDIT` covers explicit planner-only commands (add/remove a member, record/cancel leave, set planning inputs, revert, undo). Questions and "what if" wording never match it, and the model router cannot select it. The `manage` graph node resolves names against the roster and directory; unclear requests return a prefilled form instead of saving. `applyAction()` applies form and button submissions (and Undo) through the same node, so roles, validation, audit and the thread's last undo token are shared.
+
+### Relay orchestration
+
+`RelayAssistant` is the planning copilot used by the five-team Relay workspace. It is deliberately separate from mutation:
+
+1. The prompt and the last conversation turns pass Prompt Shields and are pseudonymized before any model call.
+2. A small routing model selects one allow-listed intent and the required read tools. It cannot select a write command.
+3. `RelayService` runs the workspace, schedule, scenario, exchange and approval-read views as the signed-in principal.
+4. The deterministic engine builds the canonical answer, tables and action. A second model may only explain and shorten that material.
+5. A relay grounding gate rejects candidate dates, identifiers, effort, sprint numbers or statuses not present in the canonical evidence, and the output policy rejects ranking or certainty. Any failure returns the canonical answer.
+6. The UI shows provenance (AI-routed or deterministic), the read tools used, and grounded follow-up questions. All consequential actions still go through preview and manager approval.
+
+Conversation context is limited to the last ten turns at the API boundary and the last four turns sent for wording composition. The assistant endpoint is read-only. With no model configured it uses the deterministic router and answer path, including target-sprint feasibility and inline leave recovery.
+
+Program Managers use `POST /v1/relay/program/assistant`, while team users continue to use `/v1/relay/teams/{teamId}/assistant`. Both paths share the same prompt shield, pseudonymizer, router, composer and grounding gate. Program canonical answers come from the all-team portfolio and cover delivery risk, capacity, skill supply, represented dependencies and exchange opportunities across accessible teams. Teams Program/Admin users route to this same program answer path; neither path can select a mutation.
+
+### Structured answers
+
+`AgentReply.presentation` carries typed KPIs, charts (`bar`, `stacked`, `gauge`), tables (Jira keys become links through `withIssueLinks`; cells can hold an edit button) and edit forms, built from the same specialist calculations as the prose. Channels render it natively (web assistant components, Teams Adaptive Cards, Copilot templates) and never parse the prose. `AgentReply.edit` reports a saved change and its undo token.
 
 ## Tool registry
 
-`createPlanningTools()` registers 22 tools. The registry is the **single enforcement point** for every channel: Teams, API, MCP, CLI and the assistant.
+`createPlanningTools()` registers the tools. The registry is the **single enforcement point** for every channel: Teams, API, MCP, CLI and the assistant.
+
+`list_work_items` accepts `filter`, `epicId`, `version` and `statusName`. The agent recognizes requests such as “show me open Jira”, “show Pre-QA Jira”, “show bugs under epic PDS-117632” and “show bugs for version 2026.12”. Results remain limited to the Jira JQL scope configured for the application. Raw status names, fix versions and labels are preserved in the canonical work-item record; normalized matching treats `Pre-QA`, `Pre QA`, and `Ready for QA` as equivalent pre-QA stages.
 
 | Tool | Access | Scope |
 | --- | --- | --- |

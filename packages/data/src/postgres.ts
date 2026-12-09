@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,15 @@ import type {
   DeliveryOutcome,
   ForecastPrediction,
   LearningStore,
+  ManagerLeaveInput,
+  ManagerLeaveOverride,
+  ManagerLeaveStore,
+  ManagerMembershipInput,
+  ManagerMembershipOverride,
+  ManagerMembershipStore,
+  ManagerPlanningSettings,
+  ManagerPlanningSettingsInput,
+  ManagerPlanningSettingsStore,
   Outbox,
   OutboxEntry,
   PlannerTopic,
@@ -157,6 +167,327 @@ export class PostgresDatasetStore implements DatasetStore {
         [teamId]
       );
       return result.rows[0] ? toStored(result.rows[0]) : undefined;
+    });
+  }
+}
+
+interface ManagerLeaveRow {
+  id: string;
+  team_id: string;
+  employee_id: string;
+  start_date: string;
+  end_date: string;
+  hours_per_day: string | null;
+  reason: string;
+  actor: string;
+  revision: number;
+  active: boolean;
+  reconciled: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const managerLeaveColumns = `id::text, team_id, employee_id,
+  to_char(start_date, 'YYYY-MM-DD') AS start_date,
+  to_char(end_date, 'YYYY-MM-DD') AS end_date,
+  hours_per_day, reason, actor, revision, active, reconciled, created_at, updated_at`;
+
+const toManagerLeave = (row: ManagerLeaveRow): ManagerLeaveOverride => ({
+  id: row.id,
+  teamId: row.team_id,
+  employeeId: row.employee_id,
+  startDate: row.start_date,
+  endDate: row.end_date,
+  ...(row.hours_per_day === null ? {} : { hoursPerDay: Number(row.hours_per_day) }),
+  reason: row.reason,
+  actor: row.actor,
+  revision: row.revision,
+  active: row.active,
+  reconciled: row.reconciled,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString()
+});
+
+export class PostgresManagerLeaveStore implements ManagerLeaveStore {
+  constructor(private readonly pool: pg.Pool) {}
+
+  async list(teamId: string, employeeId?: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerLeaveRow>(
+        `SELECT ${managerLeaveColumns} FROM manager_leave_overrides
+         WHERE team_id = $1 AND active = true AND ($2::text IS NULL OR employee_id = $2)
+         ORDER BY start_date, id`,
+        [teamId, employeeId ?? null]
+      );
+      return result.rows.map(toManagerLeave);
+    });
+  }
+
+  async save(teamId: string, actor: string, input: ManagerLeaveInput) {
+    await ensureTeam(this.pool, teamId, teamId);
+    return withTeam(this.pool, teamId, async (client) => {
+      if (input.id) {
+        const updated = await client.query<ManagerLeaveRow>(
+          `UPDATE manager_leave_overrides
+           SET employee_id = $3, start_date = $4, end_date = $5, hours_per_day = $6, reason = $7,
+               actor = $8, revision = revision + 1, active = true, reconciled = false, updated_at = now()
+           WHERE team_id = $1 AND id = $2
+           RETURNING ${managerLeaveColumns}`,
+          [
+            teamId,
+            input.id,
+            input.employeeId,
+            input.startDate,
+            input.endDate,
+            input.hoursPerDay ?? null,
+            input.reason,
+            actor
+          ]
+        );
+        if (!updated.rows[0]) throw new Error(`Unknown manager leave ${input.id}.`);
+        return toManagerLeave(updated.rows[0]);
+      }
+      const inserted = await client.query<ManagerLeaveRow>(
+        `INSERT INTO manager_leave_overrides
+           (id, team_id, employee_id, start_date, end_date, hours_per_day, reason, actor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING ${managerLeaveColumns}`,
+        [
+          randomUUID(),
+          teamId,
+          input.employeeId,
+          input.startDate,
+          input.endDate,
+          input.hoursPerDay ?? null,
+          input.reason,
+          actor
+        ]
+      );
+      return toManagerLeave(inserted.rows[0]);
+    });
+  }
+
+  async revoke(teamId: string, id: string, actor: string) {
+    return this.transition(teamId, id, actor, 'active = false, reconciled = false');
+  }
+
+  async reconcile(teamId: string, id: string, actor: string) {
+    return this.transition(teamId, id, actor, 'reconciled = true');
+  }
+
+  private transition(teamId: string, id: string, actor: string, values: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerLeaveRow>(
+        `UPDATE manager_leave_overrides SET ${values}, actor = $3, revision = revision + 1, updated_at = now()
+         WHERE team_id = $1 AND id = $2 RETURNING ${managerLeaveColumns}`,
+        [teamId, id, actor]
+      );
+      return result.rows[0] ? toManagerLeave(result.rows[0]) : undefined;
+    });
+  }
+}
+
+interface ManagerMembershipRow {
+  id: string;
+  team_id: string;
+  employee_id: string;
+  action: 'INCLUDE' | 'EXCLUDE';
+  reason: string;
+  actor: string;
+  revision: number;
+  active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const managerMembershipColumns =
+  'id::text, team_id, employee_id, action, reason, actor, revision, active, created_at, updated_at';
+const toManagerMembership = (row: ManagerMembershipRow): ManagerMembershipOverride => ({
+  id: row.id,
+  teamId: row.team_id,
+  employeeId: row.employee_id,
+  action: row.action,
+  reason: row.reason,
+  actor: row.actor,
+  revision: row.revision,
+  active: row.active,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString()
+});
+
+export class PostgresManagerMembershipStore implements ManagerMembershipStore {
+  constructor(private readonly pool: pg.Pool) {}
+
+  async list(teamId: string, employeeId?: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerMembershipRow>(
+        `SELECT ${managerMembershipColumns} FROM manager_membership_overrides
+         WHERE team_id = $1 AND active = true AND ($2::text IS NULL OR employee_id = $2)
+         ORDER BY employee_id, id`,
+        [teamId, employeeId ?? null]
+      );
+      return result.rows.map(toManagerMembership);
+    });
+  }
+
+  async save(teamId: string, actor: string, input: ManagerMembershipInput) {
+    await ensureTeam(this.pool, teamId, teamId);
+    return withTeam(this.pool, teamId, async (client) => {
+      if (input.id) {
+        const updated = await client.query<ManagerMembershipRow>(
+          `UPDATE manager_membership_overrides
+           SET employee_id = $3, action = $4, reason = $5, actor = $6,
+               revision = revision + 1, active = true, updated_at = now()
+           WHERE team_id = $1 AND id = $2 RETURNING ${managerMembershipColumns}`,
+          [teamId, input.id, input.employeeId, input.action, input.reason, actor]
+        );
+        if (!updated.rows[0]) throw new Error(`Unknown membership override ${input.id}.`);
+        return toManagerMembership(updated.rows[0]);
+      }
+      const inserted = await client.query<ManagerMembershipRow>(
+        `INSERT INTO manager_membership_overrides (id, team_id, employee_id, action, reason, actor)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (team_id, employee_id) WHERE active
+         DO UPDATE SET action = EXCLUDED.action, reason = EXCLUDED.reason, actor = EXCLUDED.actor,
+                       revision = manager_membership_overrides.revision + 1, updated_at = now()
+         RETURNING ${managerMembershipColumns}`,
+        [randomUUID(), teamId, input.employeeId, input.action, input.reason, actor]
+      );
+      return toManagerMembership(inserted.rows[0]);
+    });
+  }
+
+  async revoke(teamId: string, id: string, actor: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerMembershipRow>(
+        `UPDATE manager_membership_overrides
+         SET active = false, actor = $3, revision = revision + 1, updated_at = now()
+         WHERE team_id = $1 AND id = $2 RETURNING ${managerMembershipColumns}`,
+        [teamId, id, actor]
+      );
+      return result.rows[0] ? toManagerMembership(result.rows[0]) : undefined;
+    });
+  }
+}
+
+interface ManagerPlanningRow {
+  id: string;
+  team_id: string;
+  planning_start_date: string | null;
+  planning_end_date: string | null;
+  hours_per_workday: string | null;
+  workdays_per_week: number | null;
+  target_work_item_id: string | null;
+  target_date: string | null;
+  current_sprint_name: string | null;
+  reason: string;
+  actor: string;
+  revision: number;
+  active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const managerPlanningColumns = `id::text, team_id,
+  to_char(planning_start_date, 'YYYY-MM-DD') AS planning_start_date,
+  to_char(planning_end_date, 'YYYY-MM-DD') AS planning_end_date,
+  hours_per_workday, workdays_per_week, target_work_item_id,
+  to_char(target_date, 'YYYY-MM-DD') AS target_date,
+  current_sprint_name, reason, actor, revision, active, created_at, updated_at`;
+const toManagerPlanning = (row: ManagerPlanningRow): ManagerPlanningSettings => ({
+  id: row.id,
+  teamId: row.team_id,
+  planningStartDate: row.planning_start_date ?? undefined,
+  planningEndDate: row.planning_end_date ?? undefined,
+  hoursPerWorkday: row.hours_per_workday === null ? undefined : Number(row.hours_per_workday),
+  workdaysPerWeek: row.workdays_per_week ?? undefined,
+  targetWorkItemId: row.target_work_item_id ?? undefined,
+  targetDate: row.target_date ?? undefined,
+  currentSprintName: row.current_sprint_name ?? undefined,
+  reason: row.reason,
+  actor: row.actor,
+  revision: row.revision,
+  active: row.active,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString()
+});
+
+export class PostgresManagerPlanningSettingsStore implements ManagerPlanningSettingsStore {
+  constructor(private readonly pool: pg.Pool) {}
+
+  async get(teamId: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerPlanningRow>(
+        `SELECT ${managerPlanningColumns} FROM manager_planning_settings WHERE team_id = $1 AND active = true`,
+        [teamId]
+      );
+      return result.rows[0] ? toManagerPlanning(result.rows[0]) : undefined;
+    });
+  }
+
+  async save(teamId: string, actor: string, input: ManagerPlanningSettingsInput) {
+    return this.upsert(teamId, actor, input, true);
+  }
+
+  async replace(teamId: string, actor: string, input: ManagerPlanningSettingsInput) {
+    return this.upsert(teamId, actor, input, false);
+  }
+
+  private async upsert(teamId: string, actor: string, input: ManagerPlanningSettingsInput, merge: boolean) {
+    // Revoked settings are never merged into a new save; otherwise reverted values would reappear.
+    const assign = (column: string) =>
+      merge
+        ? `${column} = CASE WHEN manager_planning_settings.active THEN coalesce(EXCLUDED.${column}, manager_planning_settings.${column}) ELSE EXCLUDED.${column} END`
+        : `${column} = EXCLUDED.${column}`;
+    await ensureTeam(this.pool, teamId, teamId);
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerPlanningRow>(
+        `INSERT INTO manager_planning_settings
+           (id, team_id, planning_start_date, planning_end_date, hours_per_workday, workdays_per_week,
+            target_work_item_id, target_date, current_sprint_name, reason, actor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (team_id) DO UPDATE SET
+           ${[
+             'planning_start_date',
+             'planning_end_date',
+             'hours_per_workday',
+             'workdays_per_week',
+             'target_work_item_id',
+             'target_date',
+             'current_sprint_name'
+           ]
+             .map(assign)
+             .join(',\n           ')},
+           reason = EXCLUDED.reason, actor = EXCLUDED.actor,
+           revision = manager_planning_settings.revision + 1, active = true, updated_at = now()
+         RETURNING ${managerPlanningColumns}`,
+        [
+          randomUUID(),
+          teamId,
+          input.planningStartDate ?? null,
+          input.planningEndDate ?? null,
+          input.hoursPerWorkday ?? null,
+          input.workdaysPerWeek ?? null,
+          input.targetWorkItemId ?? null,
+          input.targetDate ?? null,
+          input.currentSprintName ?? null,
+          input.reason,
+          actor
+        ]
+      );
+      return toManagerPlanning(result.rows[0]);
+    });
+  }
+
+  async revoke(teamId: string, actor: string) {
+    return withTeam(this.pool, teamId, async (client) => {
+      const result = await client.query<ManagerPlanningRow>(
+        `UPDATE manager_planning_settings
+         SET active = false, actor = $2, revision = revision + 1, updated_at = now()
+         WHERE team_id = $1 RETURNING ${managerPlanningColumns}`,
+        [teamId, actor]
+      );
+      return result.rows[0] ? toManagerPlanning(result.rows[0]) : undefined;
     });
   }
 }

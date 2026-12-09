@@ -27,6 +27,7 @@
 - Roles to scopes: `VIEWER` (read); `TEAM_LEAD` and `PROGRAM` (read, plan); `MANAGER` and `ADMIN` (read, plan, leave, write). `PROGRAM` and `ADMIN` span all teams. A token without roles is `VIEWER`. Details: [intelligence.md](intelligence.md#roles-and-scopes).
 - The tool registry is the single enforcement point. API routes, the assistant, MCP and the CLI all call it with the caller's principal.
 - Approvals and audit reads need `team:write`. Write tools need `FEATURE_WRITE_BACK` **and** an approval tied to the request.
+- Planner-only manager edits from chat, Teams cards or Copilot (roster, leave not yet in Workday, planning inputs) need `team:write`, are validated by the shared `ManagerEditService`, audited with the channel, and never touch Jira or Workday. Undo tokens are random, single-use, team-scoped, expire after 24 hours and are refused when the record changed later. Copilot asks the user to confirm every edit call.
 - Database: application identities receive only `SELECT/INSERT/UPDATE/DELETE` on tables and sequences (`grantAppRoles`). The migration identity owns the schema. RLS is `FORCE`d, so even owners are filtered by `app.team_id`.
 
 ## Secrets
@@ -84,3 +85,14 @@ Write-tool calls (with input and approver), leave lookups, feedback, plan recomp
 ## Reporting a vulnerability
 
 Report privately to the maintainers (do not open a public issue). Include steps to reproduce and the affected component.
+# Multi-team access
+
+The Relay backend is authoritative for team permissions; UI role switches and disabled buttons are presentation only. `RelayService.requireManage()` checks every command, and loan activation, donor approval, cancellation and extension independently verify the caller against the relevant team. The portfolio and program-assistant routes require `PROGRAM` or `ADMIN`; a Program role receives wildcard **read** access but no management authority. `/v1/me` drives the production web scope so the browser cannot turn a team-scoped token into a program portfolio.
+
+For Entra ID, app roles authorize organization-wide `ADMIN` and `PROGRAM` access. A `MANAGER` or `VIEWER` receives only the configured home team unless token group claims map to additional teams. Configure:
+
+```dotenv
+ENTRA_GROUP_TEAM_MAP={"group-object-id-a":["phoenix"],"group-object-id-b":["orion","phoenix"]}
+```
+
+Malformed team IDs are discarded, memberships are deduplicated, and an unmapped manager never receives `*`. Production refuses the development authenticator (`API_AUTH_MODE=dev`) before startup.

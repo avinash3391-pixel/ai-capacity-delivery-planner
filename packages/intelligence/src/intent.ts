@@ -1,9 +1,35 @@
+export interface PlanningValuesRequest {
+  planningStartDate?: string;
+  planningEndDate?: string;
+  hoursPerWorkday?: number;
+  workdaysPerWeek?: number;
+  targetWorkItemId?: string;
+  targetDate?: string;
+  currentSprintName?: string;
+}
+
+/** A manager edit as typed in chat; people are resolved against the roster before anything is saved. */
+export type ManagerEditRequest =
+  | { action: 'APPLY' }
+  | { action: 'UNDO' }
+  | { action: 'INCLUDE_MEMBER' | 'EXCLUDE_MEMBER' | 'REVERT_MEMBER'; person?: string }
+  | { action: 'SAVE_LEAVE'; person?: string; startDate?: string; endDate?: string; hoursPerDay?: number }
+  | { action: 'REVOKE_LEAVE'; person?: string; date?: string }
+  | { action: 'SAVE_PLANNING'; values: PlanningValuesRequest }
+  | { action: 'REVERT_PLANNING' };
+
 export type AgentIntent =
   | { type: 'DELIVERY_PLAN'; requestedTargetDate?: string }
   | { type: 'DELIVERY_FORECAST' }
   | { type: 'LEAVE_QUERY'; weeks: number }
   | { type: 'SPRINT_BANDWIDTH' }
-  | { type: 'WORK_OVERVIEW'; filter: 'ALL' | 'BUGS' | 'CARRY_OVER' | 'UNASSIGNED' }
+  | {
+      type: 'WORK_OVERVIEW';
+      filter: 'ALL' | 'OPEN' | 'BUGS' | 'CARRY_OVER' | 'UNASSIGNED';
+      epicId?: string;
+      version?: string;
+      statusName?: string;
+    }
   | { type: 'SKILL_SEARCH'; skill: string }
   | { type: 'TEAM_ROSTER' }
   | { type: 'CAPACITY' }
@@ -13,6 +39,7 @@ export type AgentIntent =
   | { type: 'KNOWLEDGE'; query: string }
   | { type: 'DATA_HEALTH' }
   | { type: 'WRITE_ACTION'; action: 'PROPOSE_ASSIGNMENT' | 'ADD_JIRA_COMMENT'; workItemId: string; target: string }
+  | { type: 'MANAGER_EDIT'; request: ManagerEditRequest }
   | { type: 'CLARIFY'; question: string }
   | { type: 'HELP' };
 
@@ -75,6 +102,9 @@ export function detectIntent(input: string, referenceDate = new Date()): AgentIn
   if (/\bwhat if\b|\bwhat would happen if\b|\bsuppose\b|\bsimulate\b/.test(text))
     return { type: 'SCENARIO', text: input };
 
+  const edit = detectManagerEdit(input, referenceDate);
+  if (edit) return { type: 'MANAGER_EDIT', request: edit };
+
   if (
     /\bwhen (?:can|could|will|would)\b[\s\S]*\bdeliver/.test(text) ||
     /\bearliest (?:delivery|release|completion) (?:date|estimate)\b/.test(text) ||
@@ -92,7 +122,10 @@ export function detectIntent(input: string, referenceDate = new Date()): AgentIn
     text.includes('team member') ||
     text.includes('team roster') ||
     text.includes('who is on the team') ||
-    text.includes("who's on the team")
+    text.includes("who's on the team") ||
+    (/\b(show|list|display|view)\b/.test(text) &&
+      /\b(my|our|the) team\b/.test(text) &&
+      !/\b(bandwidth|capacity)\b/.test(text))
   ) {
     return { type: 'TEAM_ROSTER' };
   }
@@ -125,11 +158,27 @@ export function detectIntent(input: string, referenceDate = new Date()): AgentIn
     return { type: 'SPRINT_BANDWIDTH' };
   }
 
+  const issueKey = input.match(/\b([A-Z][A-Z0-9]+-\d+)\b/)?.[1]?.toUpperCase();
+  const epicId = /\b(epic|parent|under|belongs? to)\b/i.test(input) ? issueKey : undefined;
+  const version = input.match(/\b(?:fix[ -]?version|version|release)\s+(?:for\s+)?["']?([A-Za-z0-9][A-Za-z0-9._-]*)/i)?.[1];
+  const statusName = /\bpre[ -]?qa\b|\bready for qa\b|\bawaiting qa\b/i.test(input) ? 'Pre-QA' : undefined;
+  if (/\b(?:under|for|in)\s+(?:(?:a|the)\s+)?(?:specific\s+)?epic\b/i.test(input) && !epicId) {
+    return { type: 'CLARIFY', question: 'Which epic do you mean? Provide its Jira key, for example PDS-117632.' };
+  }
+  if (/\b(?:for|in)\s+(?:(?:a|the)\s+)?(?:specific\s+)?version\b/i.test(input) && !version) {
+    return { type: 'CLARIFY', question: 'Which Jira version or release should I filter by?' };
+  }
+  const jiraFilters = { epicId, version, statusName };
   if (/\b(unassigned|not assigned|no assignee|without an assignee)\b/.test(text))
-    return { type: 'WORK_OVERVIEW', filter: 'UNASSIGNED' };
-  if (/\b(bugs?|defects?)\b/.test(text)) return { type: 'WORK_OVERVIEW', filter: 'BUGS' };
+    return { type: 'WORK_OVERVIEW', filter: 'UNASSIGNED', ...jiraFilters };
+  if (/\b(bugs?|defects?)\b/.test(text))
+    return { type: 'WORK_OVERVIEW', filter: 'BUGS', ...jiraFilters };
   if (/\b(carry.?over|carried over|carried forward)\b/.test(text))
-    return { type: 'WORK_OVERVIEW', filter: 'CARRY_OVER' };
+    return { type: 'WORK_OVERVIEW', filter: 'CARRY_OVER', ...jiraFilters };
+  if (statusName)
+    return { type: 'WORK_OVERVIEW', filter: 'OPEN', ...jiraFilters };
+  if (/\bopen\b[\s\S]*\b(jira|jiras|issues?|tickets?)\b|\b(show|list)\b[\s\S]*\bjira\b/.test(text))
+    return { type: 'WORK_OVERVIEW', filter: 'OPEN', ...jiraFilters };
   if (
     /\bworking on what\b/.test(text) ||
     /\bwhat (?:is|are) (?:everyone|the team|people) working on\b/.test(text) ||
@@ -137,7 +186,7 @@ export function detectIntent(input: string, referenceDate = new Date()): AgentIn
     /\bwork overview\b/.test(text) ||
     /\bcurrent sprint\b/.test(text)
   ) {
-    return { type: 'WORK_OVERVIEW', filter: 'ALL' };
+    return { type: 'WORK_OVERVIEW', filter: 'ALL', ...jiraFilters };
   }
 
   if (
@@ -174,6 +223,95 @@ export function routeConfidence(input: string, intent: AgentIntent): 'HIGH' | 'L
 
 export function extractRequestedDate(input: string, referenceDate = new Date()): string | undefined {
   return extractDates(input, referenceDate)[0];
+}
+
+const LEAVE_NOUNS = /\b(?:leave|vacation|holiday|time off|pto|absence|out of office|sick)\b/i;
+const TEAM_TARGET = String.raw`(?:my|our|the|this)\s+(?:planning\s+)?(?:team|plan|roster)\b`;
+
+function cleanPerson(value?: string): string | undefined {
+  const cleaned = value
+    ?.replace(/^(?:(?:a|an|the|new|another)\s+)*(?:(?:team\s+)?member|engineer|developer|person)\b\s*/i, '')
+    .replace(/['’]s$/i, '')
+    .replace(/[.!?,;:]+$/, '')
+    .trim();
+  return cleaned && !/^[A-Z][A-Z0-9]+-\d+$/.test(cleaned) ? cleaned : undefined;
+}
+
+/**
+ * Explicit manager commands only; questions and what-if wording never change data.
+ * Everything returned here is resolved and validated again before it is saved.
+ */
+export function detectManagerEdit(input: string, referenceDate = new Date()): ManagerEditRequest | undefined {
+  const command = input
+    .trim()
+    .replace(/^(?:please\s+|(?:can|could|would)\s+you\s+(?:please\s+)?)/i, '')
+    .replace(/[?.!\s]+$/, '');
+  if (/^undo(?:\s+(?:that|it|this|the last change|my last change|last change))?$/i.test(command)) return { action: 'UNDO' };
+  if (/^(?:who|what|when|where|which|why|how|is|are|was|were|do|does|did|will|should|show|list|display|view|tell|give)\b/i.test(command))
+    return undefined;
+
+  if (/^(?:revert|reset|restore|undo)\s+(?:the\s+|my\s+|all\s+)?(?:manager\s+)?planning(?:\s+(?:settings|inputs|values|dates|changes))?$/i.test(command))
+    return { action: 'REVERT_PLANNING' };
+  const revertMember = command.match(/^(?:revert|reset|undo)\s+(?:the\s+)?(?:team\s+)?(?:membership|roster)(?:\s+change)?(?:\s+(?:for|of)\s+(.+))?$/i);
+  if (revertMember) return { action: 'REVERT_MEMBER', person: cleanPerson(revertMember[1]) };
+
+  if (/^(?:cancel|revoke|remove|delete|withdraw|clear)\b/i.test(command) && LEAVE_NOUNS.test(command)) {
+    const person =
+      command.match(/^\w+\s+(?:the\s+)?(.+?)(?:['’]s?)?\s+(?:leave|vacation|holiday|time off|pto|absence)\b/i)?.[1] ??
+      command.match(/\b(?:leave|vacation|holiday|time off|pto|absence)\s+(?:for|of)\s+(.+?)(?=\s+(?:on|from|between|starting)\b|$)/i)?.[1];
+    return { action: 'REVOKE_LEAVE', person: cleanPerson(person), date: extractDates(command, referenceDate)[0] };
+  }
+
+  const dates = extractDates(command, referenceDate);
+  const statement = command.match(
+    /^(.+?)\s+(?:is|will be|was|has been|is going to be)\s+(?:on\s+)?(?:leave|vacation|holiday|pto|off|out of office|out|absent|sick|unavailable)\b/i
+  );
+  const leaveCommand = /^(?:add|record|log|mark|enter|book|put|register|note)\b/i.test(command) && LEAVE_NOUNS.test(command);
+  if ((statement && (dates.length || LEAVE_NOUNS.test(command))) || leaveCommand) {
+    const person = statement
+      ? statement[1]
+      : (command.match(/\b(?:for|of)\s+(.+?)(?=\s+(?:on|from|between|starting|next|this|for\s+\d)\b|$)/i)?.[1] ??
+        command.match(/^(?:mark|put)\s+(.+?)\s+(?:as\s+)?(?:on\s+)?(?:leave|vacation|pto|off|out of office)\b/i)?.[1]);
+    const hours = command.match(/\b(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?)\b/i)?.[1];
+    return {
+      action: 'SAVE_LEAVE',
+      person: cleanPerson(person),
+      startDate: dates[0],
+      endDate: dates[1] ?? dates[0],
+      hoursPerDay: hours ? Number(hours) : undefined
+    };
+  }
+
+  const include = command.match(new RegExp(`^(?:add|include|bring|put)\\s+(.+?)\\s+(?:to|into|in|on)\\s+${TEAM_TARGET}`, 'i'));
+  if (include) return { action: 'INCLUDE_MEMBER', person: cleanPerson(include[1]) };
+  if (/^(?:add|include)\s+(?:a\s+|another\s+)?(?:new\s+)?(?:team\s+)?member\b/i.test(command)) return { action: 'INCLUDE_MEMBER' };
+  const exclude = command.match(new RegExp(`^(?:remove|exclude|drop|take)\\s+(.+?)\\s+(?:from|off|out of)\\s+${TEAM_TARGET}`, 'i'));
+  if (exclude) return { action: 'EXCLUDE_MEMBER', person: cleanPerson(exclude[1]) };
+  if (/^(?:remove|exclude)\s+(?:a\s+)?(?:team\s+)?member\b/i.test(command)) return { action: 'EXCLUDE_MEMBER' };
+
+  if (/^(?:edit|change|update|open)\s+(?:the\s+|my\s+)?planning\s+(?:settings|inputs|values|dates)$/i.test(command))
+    return { action: 'SAVE_PLANNING', values: {} };
+  if (!/^(?:set|change|update|make|move|switch|use)\b/i.test(command)) return undefined;
+  const values: PlanningValuesRequest = {};
+  const hours = command.match(/\b(?:hours?\s*(?:per|a|\/)\s*(?:work\s*)?day|working hours|workday hours)\b\D*?(\d+(?:\.\d+)?)/i)?.[1];
+  if (hours) values.hoursPerWorkday = Number(hours);
+  const days = command.match(/\b(?:work(?:ing)?\s*days?|days)\s*(?:per|a|\/)\s*week\b\D*?(\d)\b/i)?.[1];
+  if (days) values.workdaysPerWeek = Number(days);
+  if (/\b(?:planning|development|dev)\s+(?:window|period|dates|range)\b/i.test(command)) {
+    values.planningStartDate = dates[0];
+    values.planningEndDate = dates[1];
+  } else if (/\b(?:planning|development|dev)\s+start\b|\bstart date\b/i.test(command)) values.planningStartDate = dates[0];
+  else if (/\b(?:planning|development|dev)\s+end\b|\bend date\b/i.test(command)) values.planningEndDate = dates[0];
+  else if (/\btarget(?:\s+date)?\b|\bdeadline\b|\bdue date\b/i.test(command) && dates.length) {
+    values.targetDate = dates.at(-1);
+    values.targetWorkItemId = command.match(/\b([A-Z][A-Z0-9]+-\d+)\b/)?.[1];
+  }
+  const sprint =
+    command.match(/\b(?:current|active)\s+sprint\s+(?:to|as|=)\s+(.+)$/i)?.[1] ??
+    command.match(/^(?:use|switch to)\s+(.+?)\s+as\s+(?:the\s+)?(?:current|active)\s+sprint$/i)?.[1];
+  if (sprint) values.currentSprintName = sprint.trim();
+  const supplied = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+  return Object.keys(supplied).length ? { action: 'SAVE_PLANNING', values: supplied } : undefined;
 }
 
 /** All explicit dates in order of appearance (ISO or month-day, year defaults to the reference year). */

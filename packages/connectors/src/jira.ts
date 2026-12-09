@@ -27,6 +27,8 @@ interface JiraIssue {
     issuetype?: { name?: string };
     priority?: { name?: string };
     status?: { name?: string; statusCategory?: { key?: string } };
+    fixVersions?: { name?: string }[];
+    labels?: string[];
     assignee?: { accountId?: string; displayName?: string; emailAddress?: string };
     parent?: { key?: string };
     duedate?: string;
@@ -186,6 +188,8 @@ export class JiraProvider implements WorkProvider {
       'issuetype',
       'priority',
       'status',
+      'fixVersions',
+      'labels',
       'assignee',
       'parent',
       'duedate',
@@ -232,6 +236,9 @@ export class JiraProvider implements WorkProvider {
       assigneeName: issue.fields.assignee?.displayName,
       parentWorkItemId: issue.fields.parent?.key,
       sprintName: this.toSprintName(this.field(issue, this.config.sprintField)),
+      statusName: issue.fields.status?.name,
+      fixVersions: issue.fields.fixVersions?.flatMap((version) => (version.name ? [version.name] : [])),
+      labels: issue.fields.labels,
       isCarryOver: carryOverFlag ?? (history.carryOverCount > 0 ? true : undefined),
       carryOverCount: history.carryOverCount || undefined,
       storyPoints: Number.isFinite(storyPoints) && storyPoints >= 0 ? storyPoints : undefined,

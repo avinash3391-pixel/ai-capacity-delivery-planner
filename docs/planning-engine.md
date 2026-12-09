@@ -28,6 +28,8 @@ available hours = gross − leave − recurring overhead − commitments − oth
 - `capacityEquation()` renders the reconcilable sentence shown to managers, for example *640 h gross − 40 h leave − 75 h recurring overhead − 40 h other assigned work = 485 h available*.
 - Epic scope comes from `epicWorkItems()`: explicit `parentWorkItemId` links, or the whole dataset when no links exist (flagged as inferred).
 
+This section describes the classic planner (`/classic`). The Relay planner uses its own shared calculation, `relay/capacity.ts` (working week, per-person hours and part-time days, team reserve to the nearest half hour, location holiday calendars, leave, and loans sized from the lent engineer's real day). See [relay.md](relay.md#capacity-rules).
+
 ## Skills
 
 - Levels `BEGINNER < INTERMEDIATE < ADVANCED < EXPERT`. Sources include Workday, manager-validated and Jira history.
@@ -61,6 +63,17 @@ Unschedulable plans short-circuit to `NOT_SCHEDULABLE`. Effort quantiles can com
 ## Effort estimation
 
 `estimateEffort()` finds similar completed work (lexical similarity, optionally blended with semantic similarity from the knowledge embeddings) and returns P25/P50/P75 hours with the matched records as evidence. With too little history it returns `INSUFFICIENT_HISTORY`.
+
+## Sprint estimation
+
+`estimateSprint()` selects open task-level work for a named sprint and combines historical estimation with the existing capacity schedule:
+
+1. Match each item to completed work by title terms and canonical required skills.
+2. Produce P25/P50/P75 effort when at least three similar records exist; otherwise retain configured remaining hours and mark the result `INSUFFICIENT_HISTORY` / `UNCALIBRATED`.
+3. Allocate each effort range to qualified people, respecting assignments, leave, holidays, overhead, commitments and dependencies.
+4. Schedule the allocated work day by day and report completion plus required working days for P25/P50/P75.
+
+The system does **not** divide pooled sprint hours by headcount. Skill bottlenecks, serial dependencies and uneven individual capacity can make completion later than the simple arithmetic result. The UI exposes the method, evidence sample and fallback status for every work item.
 
 ## Scenarios (what-if)
 

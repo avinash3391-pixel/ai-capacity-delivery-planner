@@ -1,20 +1,43 @@
 import type { Employee, PlanningDataset } from '@planner/domain';
-import { mockPlanningDatasets, type MockScenarioName } from '@planner/fixtures';
+import { createHybridMockPlanningDataset, mockPlanningDatasets, type MockScenarioName } from '@planner/fixtures';
 import { DEFAULT_EPIC_ID, withHistorySkillEvidence } from '@planner/planning';
 import { loadConfig, type AppConfig } from '@planner/platform';
 import { AhaProvider, GraphMeetingLoadProvider, JiraProvider, WorkdayProvider } from './real-connectors.js';
 
 export interface PlanningDatasetProvider {
   getDataset(): Promise<PlanningDataset>;
+  listAvailableEmployees?(): Promise<Employee[]>;
 }
 
 /** The epic every channel plans: PLANNING_EPIC_ID with real data; mock data always uses its demo epic. */
 export function defaultEpicId(config: AppConfig = loadConfig()): string {
-  return config.data.source === 'real' ? (config.planning.epicId ?? DEFAULT_EPIC_ID) : DEFAULT_EPIC_ID;
+  return config.data.source === 'real' || config.data.source === 'hybrid'
+    ? (config.planning.epicId ?? DEFAULT_EPIC_ID)
+    : DEFAULT_EPIC_ID;
 }
 
 export class MockPlanningDatasetProvider implements PlanningDatasetProvider {
   constructor(private readonly scenario = 'baseline') {}
+
+  async listAvailableEmployees(): Promise<Employee[]> {
+    const directory = Object.values(mockPlanningDatasets).flatMap((dataset) => dataset.employees);
+    directory.push({
+      id: 'resource-e',
+      name: 'Resource E',
+      teamId: 'atlas',
+      role: 'Mobile Engineer',
+      fte: 1,
+      location: 'India',
+      timeZone: 'Asia/Kolkata',
+      recurringOverheadHoursPerDay: 1,
+      leavePeriods: [],
+      skills: [
+        { name: 'React Native', level: 'ADVANCED', yearsExperience: 5, source: 'WORKDAY' },
+        { name: 'TypeScript', level: 'ADVANCED', yearsExperience: 6, source: 'WORKDAY' }
+      ]
+    });
+    return structuredClone(directory);
+  }
 
   async getDataset(): Promise<PlanningDataset> {
     const scenario = this.scenario.trim().toLowerCase().replace(/[ _]+/g, '-') as MockScenarioName;
@@ -44,6 +67,51 @@ export interface EnterpriseProviderConfig {
   cacheTtlMs: number;
 }
 
+export class HybridPlanningDatasetProvider implements PlanningDatasetProvider {
+  private cached?: { expiresAt: number; dataset: PlanningDataset };
+
+  constructor(
+    private readonly config: EnterpriseProviderConfig,
+    private readonly jira: JiraProvider,
+    private readonly mockScenario = 'baseline'
+  ) {}
+
+  async listAvailableEmployees(): Promise<Employee[]> {
+    const dataset = await this.getDataset();
+    return structuredClone(dataset.employees);
+  }
+
+  async getDataset(): Promise<PlanningDataset> {
+    if (this.cached && this.cached.expiresAt > Date.now()) return structuredClone(this.cached.dataset);
+    const refreshedAt = new Date().toISOString();
+    const [work, dependencies, completed, sprints] = await Promise.all([
+      this.jira.getWorkItems(),
+      this.jira.getDependencies(),
+      this.jira.getCompletedWork(),
+      this.jira.getSprints()
+    ]);
+
+    const asOfDate = refreshedAt.slice(0, 10);
+    const dataset = createHybridMockPlanningDataset({
+      teamId: this.config.teamId,
+      teamName: this.config.teamName,
+      workItems: work,
+      dependencies,
+      history: completed,
+      sprints,
+      planningWindow: this.config.planningWindow,
+      asOfDate,
+      mockScenario: this.mockScenario
+    });
+    dataset.currentSprintName =
+      this.config.currentSprintName ?? sprints.find((sprint) => sprint.state === 'ACTIVE')?.name ?? dataset.currentSprintName;
+    dataset.sourceTimestamps = { jira: refreshedAt, mock: `${asOfDate}T09:00:00Z` };
+    const enriched = withHistorySkillEvidence(dataset);
+    this.cached = { expiresAt: Date.now() + this.config.cacheTtlMs, dataset: enriched };
+    return structuredClone(enriched);
+  }
+}
+
 /** Every source is fetched independently; a failing source is reported in sourceHealth instead of failing the dataset. */
 export class EnterprisePlanningDatasetProvider implements PlanningDatasetProvider {
   private cached?: { expiresAt: number; dataset: PlanningDataset };
@@ -55,6 +123,10 @@ export class EnterprisePlanningDatasetProvider implements PlanningDatasetProvide
     private readonly aha?: AhaProvider,
     private readonly meetingLoad?: GraphMeetingLoadProvider
   ) {}
+
+  async listAvailableEmployees(): Promise<Employee[]> {
+    return structuredClone(await this.workday.getEmployeesWithAvailability());
+  }
 
   async getDataset(): Promise<PlanningDataset> {
     if (this.cached && this.cached.expiresAt > Date.now()) return structuredClone(this.cached.dataset);
@@ -187,11 +259,14 @@ export class EnterprisePlanningDatasetProvider implements PlanningDatasetProvide
 
 export function createPlanningDatasetProvider(env: NodeJS.ProcessEnv = process.env): PlanningDatasetProvider {
   const config = loadConfig(env);
-  if (config.data.source !== 'real') return new MockPlanningDatasetProvider(config.data.mockScenario);
+  if (config.data.source === 'mock') return new MockPlanningDatasetProvider(config.data.mockScenario);
 
   const { jira: jiraConfig, workday: workdayConfig, planning, http } = config;
-  if (!jiraConfig || !workdayConfig || !planning.teamId || !planning.teamName || !planning.epicId) {
-    throw new Error('Real data mode requires Jira, Workday, and planning team settings.');
+  if (!jiraConfig || !planning.teamId || !planning.teamName || !planning.epicId) {
+    throw new Error('Jira data mode requires Jira and planning team settings.');
+  }
+  if (config.data.source === 'real' && !workdayConfig) {
+    throw new Error('Real data mode requires Workday and planning team settings.');
   }
   const common = { userAgent: http.userAgent, timeoutMs: http.timeoutMs };
 
@@ -208,6 +283,21 @@ export function createPlanningDatasetProvider(env: NodeJS.ProcessEnv = process.e
     storyPointsField: jiraConfig.storyPointsField,
     boardId: jiraConfig.boardId
   });
+  if (config.data.source === 'hybrid') {
+    return new HybridPlanningDatasetProvider(
+      {
+        teamId: planning.teamId,
+        teamName: planning.teamName,
+        currentSprintName: jiraConfig.currentSprintName,
+        planningWindow: planning.window,
+        cacheTtlMs: config.data.cacheTtlSeconds * 1000
+      },
+      jira,
+      config.data.mockScenario
+    );
+  }
+
+  if (!workdayConfig) throw new Error('Real data mode requires Workday configuration.');
   const workday = new WorkdayProvider({ ...common, ...workdayConfig });
   const aha = config.aha
     ? new AhaProvider({ ...common, ...config.aha, apiVersion: config.flags.ahaV3 ? 'v3' : 'v1' })

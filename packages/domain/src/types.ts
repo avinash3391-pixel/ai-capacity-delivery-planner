@@ -21,6 +21,8 @@ export type PlanningDataset = z.infer<typeof schemas.planningDatasetSchema>;
 export type ScenarioOperation = z.infer<typeof schemas.scenarioOperationSchema>;
 export type ScenarioOperationInput = z.input<typeof schemas.scenarioOperationSchema>;
 export type Scenario = z.infer<typeof schemas.scenarioSchema>;
+export type ManagerEditOperation = z.infer<typeof schemas.managerEditOperationSchema>;
+export type ManagerAction = z.infer<typeof schemas.managerActionSchema>;
 
 export interface AssessmentWindow {
   startDate: string;

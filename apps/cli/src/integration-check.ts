@@ -1,7 +1,7 @@
 import '@planner/platform/load-env';
 import { createPlanningDatasetProvider } from '@planner/connectors';
 
-if (process.env.DATA_SOURCE?.toLowerCase() !== 'real') {
+if (!['real', 'hybrid'].includes(process.env.DATA_SOURCE?.toLowerCase() ?? '')) {
   console.error('Set DATA_SOURCE=real in .env before checking enterprise integrations.');
   process.exitCode = 1;
 } else {

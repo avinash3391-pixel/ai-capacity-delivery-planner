@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MockPlanningDatasetProvider } from '@planner/connectors';
-import { createMemoryDataPlatform, type DataPlatform } from '@planner/data';
+import {
+  createMemoryDataPlatform,
+  ManagerEditService,
+  ManagerLeaveDatasetProvider,
+  ManagerPlanningDatasetProvider,
+  ManagerRosterDatasetProvider,
+  type DataPlatform
+} from '@planner/data';
 import { CapacityPlannerAgent, createPlanningTools } from '@planner/intelligence';
 import { AuthError, developmentAuthenticator, type Authenticator } from '@planner/intelligence';
 import { planToCsv } from '../src/exports.js';
@@ -12,14 +19,23 @@ function server(
   authenticate: Authenticator = developmentAuthenticator('phoenix'),
   platform: DataPlatform = createMemoryDataPlatform()
 ) {
-  const datasets = new MockPlanningDatasetProvider();
+  const datasets = new ManagerPlanningDatasetProvider(
+    new ManagerLeaveDatasetProvider(
+      new ManagerRosterDatasetProvider(new MockPlanningDatasetProvider(), platform.managerMembership),
+      platform.managerLeaves
+    ),
+    platform.managerPlanning
+  );
+  const managerEdits = new ManagerEditService(datasets, platform);
   return buildServer({
     datasets,
     registry: createPlanningTools(),
-    agent: new CapacityPlannerAgent(datasets, undefined, { models: null }),
+    agent: new CapacityPlannerAgent(datasets, undefined, { models: null, managerEdits }),
     platform,
     epicId: 'PDS-117632',
     authenticate,
+    managerEdits,
+    jiraBaseUrl: 'https://jira.example.com',
     allowedOrigins: ['https://dashboard.example.com']
   }).app;
 }
@@ -71,6 +87,267 @@ describe('planning API', () => {
       (await app.inject({ url: '/v1/teams/phoenix/assessment?targetDate=not-a-date', headers: as('MANAGER') }))
         .statusCode
     ).toBe(400);
+  });
+
+  it('allows managers to create, update and revoke audited leave overrides', async () => {
+    const platform = createMemoryDataPlatform();
+    const app = server(undefined, platform);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/leave',
+      headers: as('MANAGER'),
+      payload: {
+        employeeId: 'resource-b',
+        startDate: '2026-12-01',
+        endDate: '2026-12-05',
+        reason: 'Reported verbally to manager'
+      }
+    });
+    expect(created.statusCode).toBe(200);
+    const leave = created.json<{ id: string }>();
+    expect(
+      (
+        await app.inject({
+          url: '/v1/teams/phoenix/manager-overrides/leave',
+          headers: as('MANAGER')
+        })
+      ).json()
+    ).toEqual([expect.objectContaining({ id: leave.id, revision: 1 })]);
+
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/leave',
+      headers: as('MANAGER'),
+      payload: {
+        id: leave.id,
+        employeeId: 'resource-b',
+        startDate: '2026-12-01',
+        endDate: '2026-12-04',
+        reason: 'Corrected manager input'
+      }
+    });
+    expect(updated.json()).toMatchObject({ id: leave.id, revision: 2, endDate: '2026-12-04' });
+
+    const revoked = await app.inject({
+      method: 'POST',
+      url: `/v1/teams/phoenix/manager-overrides/leave/${leave.id}/revoke`,
+      headers: as('MANAGER')
+    });
+    expect(revoked.json()).toMatchObject({ id: leave.id, active: false, revision: 3 });
+    const audit = await platform.audit.recent('phoenix', 10);
+    expect(audit.map((event) => event.action)).toEqual([
+      'manager_leave.revoked',
+      'manager_leave.updated',
+      'manager_leave.created'
+    ]);
+  });
+
+  it('applies and reverts manager planning dates in subsequent assessments', async () => {
+    const platform = createMemoryDataPlatform();
+    const app = server(undefined, platform);
+    const saved = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/planning',
+      headers: as('MANAGER'),
+      payload: {
+        planningStartDate: '2026-11-23',
+        planningEndDate: '2026-12-11',
+        targetWorkItemId: 'PDS-117632',
+        targetDate: '2026-12-18',
+        reason: 'Development dates supplied by manager'
+      }
+    });
+    expect(saved.statusCode).toBe(200);
+    const assessment = await app.inject({
+      url: '/v1/teams/phoenix/assessment',
+      headers: as('MANAGER')
+    });
+    expect(assessment.json()).toMatchObject({
+      evidence: {
+        dates: {
+          configuredTargetDate: '2026-12-18',
+          planningWindow: { startDate: '2026-11-23', endDate: '2026-12-11' }
+        }
+      }
+    });
+    const reverted = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/planning/revoke',
+      headers: as('MANAGER')
+    });
+    expect(reverted.json()).toMatchObject({ active: false });
+  });
+
+  it('allows managers to remove and restore members from the planning roster', async () => {
+    const platform = createMemoryDataPlatform();
+    const app = server(undefined, platform);
+    const excluded = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/membership',
+      headers: as('MANAGER'),
+      payload: {
+        employeeId: 'resource-b',
+        action: 'EXCLUDE',
+        reason: 'Temporarily assigned to another initiative'
+      }
+    });
+    const override = excluded.json<{ id: string }>();
+    const members = await app.inject({ url: '/v1/teams/phoenix/members', headers: as('MANAGER') });
+    expect(members.json<{ id: string; inPlanningTeam: boolean }[]>()).toContainEqual(
+      expect.objectContaining({ id: 'resource-b', inPlanningTeam: false })
+    );
+
+    await app.inject({
+      method: 'POST',
+      url: `/v1/teams/phoenix/manager-overrides/membership/${override.id}/revoke`,
+      headers: as('MANAGER')
+    });
+    const restored = await app.inject({ url: '/v1/teams/phoenix/members', headers: as('MANAGER') });
+    expect(restored.json<{ id: string; inPlanningTeam: boolean }[]>()).toContainEqual(
+      expect.objectContaining({ id: 'resource-b', inPlanningTeam: true })
+    );
+    expect(restored.json()).toContainEqual(
+      expect.objectContaining({ id: 'resource-e', sourceTeamId: 'atlas', isCrossTeam: true, inPlanningTeam: false })
+    );
+    const included = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/membership',
+      headers: as('MANAGER'),
+      payload: {
+        employeeId: 'resource-e',
+        action: 'INCLUDE',
+        reason: 'Temporary mobile delivery support'
+      }
+    });
+    expect(included.statusCode).toBe(200);
+    const withCrossTeamMember = await app.inject({
+      url: '/v1/teams/phoenix/capacity',
+      headers: as('MANAGER')
+    });
+    expect(withCrossTeamMember.json<{ team: { people: { employeeId: string }[] } }>().team.people).toContainEqual(
+      expect.objectContaining({ employeeId: 'resource-e' })
+    );
+    expect(
+      (await platform.audit.recent('phoenix', 5)).map((event) => event.action)
+    ).toEqual(['manager_membership.included', 'manager_membership.reverted', 'manager_membership.excluded']);
+  });
+
+  it('returns undo tokens for manager edits and applies chat actions with validation and roles', async () => {
+    const app = server();
+    const included = (
+      await app.inject({
+        method: 'POST',
+        url: '/v1/teams/phoenix/manager-overrides/membership',
+        headers: as('MANAGER'),
+        payload: { employeeId: 'resource-e', action: 'INCLUDE', reason: 'Temporary mobile support' }
+      })
+    ).json<{ summary: string; undoToken: string }>();
+    expect(included.summary).toBe('Added Resource E (from atlas) to the Team Phoenix planning team.');
+    const undo = {
+      method: 'POST' as const,
+      url: '/v1/teams/phoenix/manager-overrides/undo',
+      headers: as('MANAGER'),
+      payload: { token: included.undoToken }
+    };
+    expect((await app.inject(undo)).json()).toEqual({ summary: `Undid: ${included.summary}` });
+    expect((await app.inject(undo)).statusCode).toBe(409);
+
+    const action = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/actions',
+      headers: as('MANAGER', 'alice'),
+      payload: { action: { kind: 'SAVE_LEAVE', employeeId: 'resource-b', startDate: '2026-12-01', hoursPerDay: '4' } }
+    });
+    expect(action.json<{ text: string; edit: { undoToken: string } }>()).toMatchObject({
+      text: expect.stringContaining('Recorded leave for Resource B: Dec 1 (4 h per day).'),
+      edit: { undoToken: expect.any(String) }
+    });
+    const forbidden = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/actions',
+      headers: as('TEAM_LEAD'),
+      payload: { action: { kind: 'REVERT_PLANNING' } }
+    });
+    expect(forbidden.statusCode).toBe(403);
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/v1/assistant/actions',
+      headers: as('MANAGER'),
+      payload: { action: { kind: 'DROP_TABLE' } }
+    });
+    expect(invalid.statusCode).toBe(400);
+
+    const spec = (await app.inject({ url: '/openapi.json' })).json<{
+      paths: Record<string, Record<string, Record<string, unknown>>>;
+    }>();
+    expect(spec.paths['/v1/teams/{teamId}/manager-overrides/leave'].post['x-openai-isConsequential']).toBe(true);
+    expect(spec.paths['/v1/teams/{teamId}/manager-overrides/leave'].get['x-openai-isConsequential']).toBeUndefined();
+  });
+
+  it('links Jira keys in work lists and assistant tables', async () => {
+    const app = server();
+    const page = (await app.inject({ url: '/v1/teams/phoenix/work-items?limit=1', headers: as('VIEWER') })).json<{
+      items: { id: string; url: string }[];
+    }>();
+    expect(page.items[0]).toMatchObject({ id: 'PDS-117632', url: 'https://jira.example.com/browse/PDS-117632' });
+    const reply = (
+      await app.inject({
+        method: 'POST',
+        url: '/v1/assistant/messages',
+        headers: as('MANAGER'),
+        payload: { message: 'Show me open Jira' }
+      })
+    ).json<{ presentation: { tables: { rows: { url?: string }[][] }[] } }>();
+    expect(reply.presentation.tables[0].rows[0][0].url).toBe('https://jira.example.com/browse/PDS-117632');
+  });
+
+  it('rejects team member edits without manager access', async () => {
+    const app = server();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/teams/phoenix/manager-overrides/leave',
+      headers: as('TEAM_LEAD'),
+      payload: {
+        employeeId: 'resource-b',
+        startDate: '2026-12-01',
+        endDate: '2026-12-05',
+        reason: 'Reported leave'
+      }
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it('returns a skill-aware estimate for a specific sprint', async () => {
+    const app = server();
+    const response = await app.inject({
+      url: '/v1/teams/phoenix/sprints/Sprint%2042/estimate',
+      headers: as('TEAM_LEAD')
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      sprintName: 'Sprint 42',
+      estimates: {
+        p50: { requiredWorkingDays: expect.any(Number), requiredHours: expect.any(Number) }
+      }
+    });
+  });
+
+  it('filters Jira work by workflow, epic and fix version', async () => {
+    const app = server();
+    const preQa = await app.inject({
+      url: '/v1/teams/phoenix/work-items?statusName=Pre-QA',
+      headers: as('VIEWER')
+    });
+    expect(preQa.json<{ items: { id: string; statusName?: string }[] }>().items).toEqual([
+      expect.objectContaining({ id: 'PDS-117645', statusName: 'Pre-QA' }),
+      expect.objectContaining({ id: 'PDS-117650', statusName: 'Pre-QA' })
+    ]);
+
+    const bugs = await app.inject({
+      url: '/v1/teams/phoenix/work-items?filter=BUGS&epicId=PDS-117632&version=2026.12',
+      headers: as('VIEWER')
+    });
+    expect(bugs.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual(['PDS-117645']);
   });
 
   it('paginates work items with an opaque cursor', async () => {

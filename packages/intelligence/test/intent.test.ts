@@ -113,6 +113,20 @@ describe('detectIntent', () => {
   it('recognizes work assignment, bug, and carry-over questions', () => {
     expect(detectIntent('who is working on what?')).toEqual({ type: 'WORK_OVERVIEW', filter: 'ALL' });
     expect(detectIntent('show open bugs')).toEqual({ type: 'WORK_OVERVIEW', filter: 'BUGS' });
+    expect(detectIntent('show me open Jira')).toEqual({ type: 'WORK_OVERVIEW', filter: 'OPEN' });
+    expect(detectIntent('show pre-QA Jira')).toEqual({
+      type: 'WORK_OVERVIEW',
+      filter: 'OPEN',
+      statusName: 'Pre-QA'
+    });
+    expect(detectIntent('show bugs under epic PDS-117632 for version 2026.12')).toEqual({
+      type: 'WORK_OVERVIEW',
+      filter: 'BUGS',
+      epicId: 'PDS-117632',
+      version: '2026.12'
+    });
+    expect(detectIntent('show bugs under a specific epic')).toMatchObject({ type: 'CLARIFY' });
+    expect(detectIntent('show bugs for a specific version')).toMatchObject({ type: 'CLARIFY' });
     expect(detectIntent('what is carried over from last sprint?')).toEqual({
       type: 'WORK_OVERVIEW',
       filter: 'CARRY_OVER'
@@ -131,8 +145,8 @@ describe('detectIntent', () => {
     expect(response).toContain('Open unassigned tasks');
     expect(response).toContain('PDS-117650');
     expect(response).toContain('Unassigned');
-    expect(response).not.toContain('PDS-117632');
-    expect(response).not.toContain('TASK-2');
+    expect(response).not.toContain('**PDS-117632** (');
+    expect(response).not.toContain('**TASK-2**');
   });
 
   it('treats bandwidth questions as current-sprint questions', () => {
@@ -152,6 +166,35 @@ describe('detectIntent', () => {
     expect(response).not.toContain('160 h');
   });
 
+  it('returns presentation data for team, Jira and delivery progress questions', async () => {
+    const agent = new CapacityPlannerAgent();
+
+    const roster = await agent.respondDetailed('show me my team');
+    expect(roster.text).toContain('Team Phoenix members');
+    expect(roster.presentation?.tables?.[0]?.columns).toContain('Member');
+    expect(roster.presentation?.tables?.[0]?.rows[0]?.[0]?.text).toContain('Resource A');
+
+    const jira = await agent.respondDetailed('show me open Jira');
+    expect(jira.text).toContain('Open Jira items');
+    expect(jira.presentation?.tables?.[0]?.columns).toContain('Key');
+    expect(jira.presentation?.tables?.[0]?.rows[0]?.[0]).toMatchObject({ jiraKey: expect.any(String) });
+
+    const progress = await agent.respondDetailed('show delivery progress for December 17, 2026');
+    expect(progress.text).toContain('Decision:');
+    expect(progress.presentation?.kpis?.length).toBeGreaterThan(0);
+    expect(progress.presentation?.tables?.[0]?.columns).toContain('Key');
+
+    const skills = await agent.respondDetailed('do we have react native expertise?');
+    expect(skills.presentation?.kpis?.length).toBeGreaterThan(1);
+    expect(skills.presentation?.charts?.[0]).toMatchObject({ kind: 'bar', unit: 'h' });
+    expect(skills.presentation?.tables?.[0]?.columns).toEqual(
+      expect.arrayContaining(['Candidate', 'Proficiency', 'Evidence', 'Available'])
+    );
+
+    const capacity = await agent.respondDetailed('show team capacity');
+    expect(capacity.presentation?.tables?.some((table) => table.title === 'Skill coverage')).toBe(true);
+  });
+
   it('answers work questions with assigned Jira work and sprint context', async () => {
     const agent = new CapacityPlannerAgent();
     const response = await agent.respond('who is working on what?');
@@ -160,6 +203,22 @@ describe('detectIntent', () => {
     expect(response).toContain('TASK-2');
     expect(response).toContain('Sprint 42');
     expect(response).toContain('not a live Jira feed');
+  });
+
+  it('answers scoped Jira requests by workflow, epic and version', async () => {
+    const agent = new CapacityPlannerAgent();
+
+    const preQa = await agent.respond('show me pre QA Jira');
+    expect(preQa).toContain('Jira status: Pre-QA');
+    expect(preQa).toContain('PDS-117645');
+    expect(preQa).toContain('PDS-117650');
+    expect(preQa).not.toContain('TASK-2');
+
+    const scopedBugs = await agent.respond('show bugs under epic PDS-117632 for version 2026.12');
+    expect(scopedBugs).toContain('Open bugs (epic PDS-117632, version 2026.12)');
+    expect(scopedBugs).toContain('PDS-117645');
+    expect(scopedBugs).not.toContain('PDS-117650');
+    expect(scopedBugs).toContain('Jira status: Pre-QA');
   });
 
   it('filters the overview to bugs or sprint carry-over', async () => {

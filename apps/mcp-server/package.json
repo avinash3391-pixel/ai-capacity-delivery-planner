@@ -15,6 +15,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@planner/connectors": "*",
+    "@planner/data": "*",
     "@planner/domain": "*",
     "@planner/intelligence": "*",
     "@planner/planning": "*",

@@ -4,6 +4,15 @@ export type AssessmentVerdict = 'FEASIBLE' | 'AT_RISK' | 'NOT_FEASIBLE' | 'NOT_E
 export type ValidationSeverity = 'ERROR' | 'WARNING';
 export type SourceFreshness = 'CURRENT' | 'STALE' | 'UNKNOWN';
 
+export interface RequiredPlanningInput {
+  name: string;
+  label: string;
+  type: 'date' | 'number' | 'text';
+  required: boolean;
+  subjectId?: string;
+  currentValue?: string | number;
+}
+
 export interface ValidationIssue {
   code:
     | 'MISSING_AS_OF_DATE'
@@ -24,6 +33,7 @@ export interface ValidationIssue {
   severity: ValidationSeverity;
   message: string;
   source?: string;
+  requiredInputs?: RequiredPlanningInput[];
 }
 
 export interface DateEvidence {
@@ -61,7 +71,7 @@ export interface ScheduleEvidence {
 }
 
 export interface SourceEvidence {
-  source: 'MOCK' | 'REAL' | 'JIRA' | 'WORKDAY' | 'AHA';
+  source: 'MOCK' | 'REAL' | 'HYBRID' | 'JIRA' | 'WORKDAY' | 'AHA';
   refreshedAt?: string;
   freshness: SourceFreshness;
 }

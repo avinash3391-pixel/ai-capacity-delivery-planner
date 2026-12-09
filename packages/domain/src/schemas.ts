@@ -50,10 +50,13 @@ export const skillProfileSchema = z.object({
 
 export const leavePeriodSchema = z
   .object({
+    id: z.string().min(1).optional(),
     startDate: isoDateSchema,
     endDate: isoDateSchema,
-    kind: z.enum(['APPROVED', 'TENTATIVE', 'SIMULATED', 'ILLUSTRATIVE']).optional(),
-    hoursPerDay: z.number().positive().max(24).optional()
+    kind: z.enum(['APPROVED', 'TENTATIVE', 'SIMULATED', 'MANAGER', 'ILLUSTRATIVE']).optional(),
+    hoursPerDay: z.number().positive().max(24).optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
+    source: sourceMetadataSchema.optional()
   })
   .refine(orderedRange, { message: 'Leave startDate must not be after endDate.' });
 
@@ -115,6 +118,9 @@ export const workItemSchema = z.object({
   assigneeName: z.string().optional(),
   parentWorkItemId: z.string().optional(),
   sprintName: z.string().optional(),
+  statusName: z.string().optional(),
+  fixVersions: z.array(z.string()).optional(),
+  labels: z.array(z.string()).optional(),
   isCarryOver: z.boolean().optional(),
   carryOverCount: z.number().int().nonnegative().optional(),
   storyPoints: z.number().nonnegative().optional(),
@@ -221,7 +227,7 @@ export const planningDatasetSchema = z.object({
       })
     )
     .optional(),
-  dataSource: z.enum(['MOCK', 'REAL']).optional()
+  dataSource: z.enum(['MOCK', 'REAL', 'HYBRID']).optional()
 });
 
 const temporarySkillSchema = skillProfileSchema.pick({ name: true, level: true });
@@ -275,3 +281,90 @@ export const scenarioSchema = z.object({
   name: z.string().min(1).max(120),
   operations: z.array(scenarioOperationSchema).min(1).max(25)
 });
+
+const overrideReason = z.string().trim().min(1).max(500);
+const optionalReason = overrideReason.optional();
+const employeeRef = z.string().trim().min(1).max(200);
+const planningValues = {
+  planningStartDate: isoDateSchema.optional(),
+  planningEndDate: isoDateSchema.optional(),
+  hoursPerWorkday: z.number().positive().max(24).optional(),
+  workdaysPerWeek: z.number().int().min(1).max(7).optional(),
+  targetWorkItemId: z.string().trim().min(1).max(200).optional(),
+  targetDate: isoDateSchema.optional(),
+  currentSprintName: z.string().trim().min(1).max(120).optional()
+};
+
+export const managerLeaveInputSchema = z
+  .object({
+    id: z.uuid().optional(),
+    employeeId: employeeRef,
+    startDate: isoDateSchema,
+    endDate: isoDateSchema,
+    hoursPerDay: z.number().positive().max(24).optional(),
+    reason: overrideReason
+  })
+  .refine(orderedRange, { message: 'Leave startDate must not be after endDate.' });
+
+export const managerMembershipInputSchema = z.object({
+  id: z.uuid().optional(),
+  employeeId: employeeRef,
+  action: z.enum(['INCLUDE', 'EXCLUDE']),
+  reason: overrideReason
+});
+
+export const managerPlanningInputSchema = z
+  .object({ ...planningValues, reason: overrideReason })
+  .refine(
+    (input) => Object.entries(input).some(([key, value]) => key !== 'reason' && value !== undefined),
+    { message: 'At least one planning value must be supplied.' }
+  )
+  .refine(
+    (input) =>
+      !input.planningStartDate || !input.planningEndDate || input.planningStartDate <= input.planningEndDate,
+    { message: 'Planning startDate must not be after endDate.' }
+  )
+  .refine((input) => Boolean(input.targetDate) === Boolean(input.targetWorkItemId), {
+    message: 'targetWorkItemId and targetDate must be supplied together.'
+  });
+
+const managerEditOperations = [
+  z.object({ kind: z.literal('INCLUDE_MEMBER'), employeeId: employeeRef, reason: optionalReason }),
+  z.object({ kind: z.literal('EXCLUDE_MEMBER'), employeeId: employeeRef, reason: optionalReason }),
+  z.object({ kind: z.literal('REVERT_MEMBER'), employeeId: employeeRef }),
+  z.object({
+    kind: z.literal('SAVE_LEAVE'),
+    id: z.uuid().optional(),
+    employeeId: employeeRef,
+    startDate: isoDateSchema,
+    endDate: isoDateSchema.optional(),
+    hoursPerDay: z.number().positive().max(24).optional(),
+    reason: optionalReason
+  }),
+  z.object({ kind: z.literal('REVOKE_LEAVE'), id: z.uuid() }),
+  z.object({ kind: z.literal('SAVE_PLANNING'), ...planningValues, reason: optionalReason }),
+  z.object({ kind: z.literal('REVERT_PLANNING') })
+] as const;
+
+/** Planner-only manager edits shared by the dashboard, chat, Teams and Copilot. */
+export const managerEditOperationSchema = z.discriminatedUnion('kind', [...managerEditOperations]);
+
+export const managerActionSchema = z.discriminatedUnion('kind', [
+  ...managerEditOperations,
+  z.object({ kind: z.literal('UNDO'), token: z.uuid() })
+]);
+
+const numericActionFields = new Set(['hoursPerDay', 'hoursPerWorkday', 'workdaysPerWeek']);
+
+/** Forms and Adaptive Cards submit strings, and a blank field means the value was not supplied. */
+export function parseManagerAction(raw: unknown): z.infer<typeof managerActionSchema> {
+  const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const values = Object.entries(source).flatMap(([key, value]) => {
+    if (value === undefined || value === null) return [];
+    if (typeof value !== 'string') return [[key, value] as const];
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    return [[key, numericActionFields.has(key) ? Number(trimmed) : trimmed] as const];
+  });
+  return managerActionSchema.parse(Object.fromEntries(values));
+}

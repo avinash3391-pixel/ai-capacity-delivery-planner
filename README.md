@@ -17,6 +17,7 @@ It works from your Jira, Workday, Aha! and Microsoft Graph data, shows the evide
 - **Skill-aware planning**: finds hidden skills, shows the hours each skill group is short (pooled capacity can hide them), and gives a day-by-day schedule.
 - **Forecast ranges**: seeded Monte Carlo from historical estimate accuracy (typical P50, cautious P85), backtested before being called calibrated, with a **learning loop** that measures past forecasts against actual completions.
 - **What-if and recovery**: ten scenario operations; every recommendation is evaluated through the engine with its effect and trade-off.
+- **Relay planner (main UI at `/`)**: sprint overview, AI story breakdown, editable capacity-aware allocation, leave what-if with recovery, approve and publish to Jira (mock by default), a release roadmap, and a cross-team Capacity exchange where idle skills are visible, teams post skill requests, and loans need both managers' approval. The earlier planner is at `/classic`. See [docs/relay.md](docs/relay.md).
 - **Assistant**: LangGraph orchestration over 22 role-checked tools, prompt-injection defences, approvals for write actions, and cited, permission-aware team knowledge (RAG).
 - **Everywhere you work**:
   - Teams bot with Adaptive Cards, proactive alerts and a Monday digest
@@ -60,6 +61,7 @@ All documentation is in [`docs/`](docs/README.md):
 | Topic | Page |
 | --- | --- |
 | Run it locally | [getting-started.md](docs/getting-started.md) |
+| Relay planner, Capacity exchange and the release walkthrough | [relay.md](docs/relay.md) |
 | Architecture and flows | [architecture.md](docs/architecture.md) |
 | How the numbers are computed | [planning-engine.md](docs/planning-engine.md) |
 | Assistant, tools, models, guardrails, RAG | [intelligence.md](docs/intelligence.md) |

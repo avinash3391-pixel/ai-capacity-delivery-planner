@@ -10,6 +10,7 @@ import {
   capacityEquation,
   compareScenario,
   estimateEffort,
+  estimateSprint,
   findSkillCandidates,
   isOpenWork,
   resolveSkillMention,
@@ -182,7 +183,13 @@ export class ToolRegistry {
 
 const empty = z.object({}).strict();
 const targetDate = z.iso.date().optional();
-const workFilter = z.enum(['ALL', 'BUGS', 'CARRY_OVER', 'UNASSIGNED']);
+const workFilter = z.enum(['ALL', 'OPEN', 'BUGS', 'CARRY_OVER', 'UNASSIGNED']);
+const workQuery = z.object({
+  filter: workFilter.default('ALL'),
+  epicId: z.string().trim().min(1).max(80).optional(),
+  version: z.string().trim().min(1).max(120).optional(),
+  statusName: z.string().trim().min(1).max(120).optional()
+});
 
 const name = (dataset: PlanningDataset, id?: string, fallback?: string) =>
   fallback ?? dataset.employees.find((person) => person.id === id)?.name ?? 'Unassigned';
@@ -230,6 +237,23 @@ export function createPlanningTools(): ToolRegistry {
       }
     })
     .register({
+      name: 'estimate_sprint',
+      description:
+        'Specific-sprint P25/P50/P75 effort and required working days from similar history, skill allocation and daily capacity.',
+      access: 'READ',
+      scope: 'team:plan',
+      input: z.object({ sprintName: z.string().min(1).max(120).optional() }),
+      execute: ({ dataset }, { sprintName }) => {
+        const selected = sprintName ?? dataset.currentSprintName;
+        if (!selected) throw new ToolError('INVALID_INPUT', 'A sprint name is required.');
+        try {
+          return estimateSprint(dataset, selected);
+        } catch (error) {
+          throw new ToolError('INVALID_INPUT', error instanceof Error ? error.message : 'Sprint cannot be estimated.');
+        }
+      }
+    })
+    .register({
       name: 'get_person_allocation',
       description: 'One person’s net capacity, assigned work and overallocation in the planning window.',
       access: 'READ',
@@ -267,9 +291,31 @@ export function createPlanningTools(): ToolRegistry {
       description: 'Open work items, optionally only bugs, carry-over or unassigned task-level work.',
       access: 'READ',
       scope: 'team:read',
-      input: z.object({ filter: workFilter.default('ALL') }),
-      execute: ({ dataset }, { filter }) =>
-        dataset.workItems
+      input: workQuery,
+      execute: ({ dataset }, { filter, epicId, version, statusName }) => {
+        const normalized = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const scopeIds = new Set<string>();
+        if (epicId) {
+          scopeIds.add(epicId.toUpperCase());
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const item of dataset.workItems) {
+              if (item.parentWorkItemId && scopeIds.has(item.parentWorkItemId.toUpperCase()) && !scopeIds.has(item.id.toUpperCase())) {
+                scopeIds.add(item.id.toUpperCase());
+                changed = true;
+              }
+            }
+          }
+        }
+        const matchesStatus = (candidate?: string) => {
+          if (!statusName) return true;
+          const wanted = normalized(statusName);
+          const actual = candidate ? normalized(candidate) : '';
+          const preQa = new Set(['preqa', 'readyforqa', 'awaitingqa', 'readyforqatesting']);
+          return preQa.has(wanted) ? preQa.has(actual) : actual === wanted;
+        };
+        return dataset.workItems
           .filter((item) => item.status !== 'DONE' && !item.deferredTo)
           .filter((item) => {
             if (filter === 'BUGS') return item.type === 'BUG';
@@ -280,7 +326,15 @@ export function createPlanningTools(): ToolRegistry {
               );
             return true;
           })
-          .map((item) => ({ ...item, assignee: name(dataset, item.assignedEmployeeId, item.assigneeName) }))
+          .filter((item) => !scopeIds.size || scopeIds.has(item.id.toUpperCase()))
+          .filter(
+            (item) =>
+              !version ||
+              item.fixVersions?.some((candidate) => normalized(candidate) === normalized(version)) === true
+          )
+          .filter((item) => matchesStatus(item.statusName))
+          .map((item) => ({ ...item, assignee: name(dataset, item.assignedEmployeeId, item.assigneeName) }));
+      }
     })
     .register({
       name: 'analyze_dependencies',
@@ -477,18 +531,27 @@ export function createPlanningTools(): ToolRegistry {
       scope: 'leave:read',
       input: z.object({ weeks: z.number().int().min(1).max(26).default(2) }),
       execute: ({ dataset }, { weeks }) => {
-        if (!dataset.leaveScheduleAvailable) return { available: false as const, entries: [], holidays: [] };
         const start = dataset.asOfDate ?? todayIso();
         const end = addDays(start, weeks * 7);
+        const entries = dataset.employees.flatMap((employee) =>
+          (employee.leavePeriods ?? [])
+            .filter((period) => period.startDate <= end && period.endDate >= start)
+            .filter((period) => dataset.leaveScheduleAvailable || period.kind === 'MANAGER')
+            .map((period) => ({
+              id: period.id,
+              employeeId: employee.id,
+              employeeName: employee.name,
+              startDate: period.startDate,
+              endDate: period.endDate,
+              kind: period.kind
+            }))
+        );
+        if (!dataset.leaveScheduleAvailable) return { available: false as const, startDate: start, endDate: end, entries, holidays: [] };
         return {
           available: true as const,
           startDate: start,
           endDate: end,
-          entries: dataset.employees.flatMap((employee) =>
-            (employee.leavePeriods ?? [])
-              .filter((period) => period.startDate <= end && period.endDate >= start)
-              .map((period) => ({ employeeName: employee.name, startDate: period.startDate, endDate: period.endDate }))
-          ),
+          entries,
           holidays: (dataset.holidays ?? []).filter((holiday) => holiday.date >= start && holiday.date <= end)
         };
       }

@@ -8,6 +8,9 @@
 | --- | --- | --- | --- |
 | `DatasetStore` | Idempotent dataset snapshots (by content hash) and the latest snapshot per team | `MemoryDatasetStore` | `PostgresDatasetStore` (`dataset_snapshots`) |
 | `AuditLog` | Append-only audit events; `recent`, `between` | `MemoryAuditLog` | `PostgresAuditLog` (`audit_events`, update/delete blocked by trigger) |
+| `ManagerLeaveStore` | Dated manager-reported leave, revisions, revoke and Workday reconciliation | `MemoryManagerLeaveStore` | `PostgresManagerLeaveStore` (`manager_leave_overrides`) |
+| `ManagerMembershipStore` | Planner-only include/exclude decisions, including cross-team members | `MemoryManagerMembershipStore` | `PostgresManagerMembershipStore` (`manager_membership_overrides`) |
+| `ManagerPlanningSettingsStore` | Editable planning dates, sprint, target and working pattern | `MemoryManagerPlanningSettingsStore` | `PostgresManagerPlanningSettingsStore` (`manager_planning_settings`) |
 | `LearningStore` | Forecast predictions and observed delivery outcomes | `MemoryLearningStore` | `PostgresLearningStore` (`forecast_predictions`, `delivery_outcomes`) |
 | `Outbox` | Transactional outbox for events | `MemoryOutbox` | `PostgresOutbox` (`outbox`) |
 | `MessageBus` | Publish and subscribe on one topic | `MemoryMessageBus` | `ServiceBusMessageBus` (topic `planner-events`) |
@@ -37,6 +40,9 @@ Settings: `DATA_STORE=postgres` + `DATABASE_URL` (+ `DATABASE_AUTH`), `REDIS_URL
 | `work_item_embeddings` | `upsertWorkItemEmbedding`, `nearestWorkItems` | Similar-work search |
 | `forecast_predictions` | `PostgresLearningStore` | One prediction per team, epic, dataset hash and engine version (migration 0002) |
 | `delivery_outcomes` | `PostgresLearningStore` | First observed completion per team and epic (migration 0002) |
+| `manager_leave_overrides` | `PostgresManagerLeaveStore` | Active/revoked/reconciled dated leave reported by a manager (migration 0003) |
+| `manager_membership_overrides` | `PostgresManagerMembershipStore` | Current planner-only include/exclude decision per person and team (migration 0004) |
+| `manager_planning_settings` | `PostgresManagerPlanningSettingsStore` | Editable planning window, target, sprint and work pattern (migration 0005) |
 | `plan_snapshots`, `scenarios`, `recommendations`, `recommendation_outcomes`, `conversations`, `conversation_turns`, `feedback`, `eval_runs` | – | **Reserved, not used yet.** Plans are cached and stored in Blob; conversations live in the LangGraph checkpointer; feedback is audited. See [roadmap.md](roadmap.md). |
 
 The LangGraph `PostgresSaver` creates its own checkpoint tables (`setup()`).
@@ -72,6 +78,7 @@ In Azure each subscription has a SQL filter (`sys.Label IN (…)`) replacing the
 - `datasetHash()` hashes the normalized dataset, ignoring key order and refresh timestamps, so identical data is stored once and does not trigger recomputation.
 - `SyncingDatasetProvider` fetches live data, stores it, and enqueues `snapshot.recompute` only when the hash is new. `StorePlanningDatasetProvider` serves the latest stored snapshot.
 - `PlanSnapshotService` caches plans by team, input hash and `ENGINE_VERSION` (currently `2.1.0`); bump the version when engine output changes. The worker also writes each new plan to Blob `plan-snapshots/<team>/<hash>.json`.
+- `ManagerRosterDatasetProvider`, `ManagerLeaveDatasetProvider` and `ManagerPlanningDatasetProvider` overlay manager records after connector data is loaded. The API, Teams bot, sync worker and MCP server all use the same chain. Source systems remain unchanged; manager records are team-scoped and audited.
 
 ## Learning store
 

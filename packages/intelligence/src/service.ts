@@ -8,7 +8,9 @@ import {
   JiraCommentWriter,
   type PlanningDatasetProvider
 } from '@planner/connectors';
-import type { AuditLog, RateLimiter } from '@planner/data';
+import type { AuditLog, ManagerEditService, RateLimiter } from '@planner/data';
+import type { ManagerAction, RequiredPlanningInput, ValidatedAssessment } from '@planner/domain';
+import type { SprintEstimate } from '@planner/planning';
 import { knowledgeCorpus } from '@planner/fixtures';
 import { createKnowledgeRuntime } from '@planner/knowledge';
 import { countEvent, loadConfig, traced, type AppConfig } from '@planner/platform';
@@ -22,6 +24,7 @@ import {
 } from './graph.js';
 import { AzurePromptShield, HeuristicPromptShield, type PromptShield } from './guardrails.js';
 import { createModelSet, type ModelSet } from './llm.js';
+import type { ReplyEdit, ReplyPresentation } from './specialists.js';
 import {
   createPlanningTools,
   type KnowledgeSearch,
@@ -41,6 +44,8 @@ export interface AgentOptions {
   knowledge?: KnowledgeSearch;
   writeBack?: WriteBack;
   writeBackEnabled?: boolean;
+  /** Enables planner-only manager edits (roster, leave, planning inputs) from chat. */
+  managerEdits?: ManagerEditService;
 }
 
 export interface RespondOptions {
@@ -57,6 +62,10 @@ export interface AgentReply {
   usedModel: boolean;
   issues: string[];
   verdict?: string;
+  missingInputs?: RequiredPlanningInput[];
+  sprintEstimate?: SprintEstimate;
+  presentation?: ReplyPresentation;
+  edit?: ReplyEdit;
   pendingApproval?: ApprovalRequest;
 }
 
@@ -113,6 +122,7 @@ export class CapacityPlannerAgent {
       rateLimiter: options.rateLimiter,
       knowledge,
       similarWork: runtime ? (query, records) => runtime.similarity(query, records) : undefined,
+      managerEdits: options.managerEdits,
       writeBack:
         options.writeBack ??
         (config.flags.writeBack && config.jira
@@ -157,7 +167,7 @@ export class CapacityPlannerAgent {
     const threadId = options.threadId ?? randomUUID();
     const config = { configurable: { thread_id: threadId, principal: options.principal ?? LOCAL_PRINCIPAL } };
     return traced('assistant.turn', {}, async (span) => {
-      await this.graph.invoke({ question: message.trim() }, config);
+      await this.graph.invoke({ question: message.trim(), requestedAction: null }, config);
       const reply = await this.reply(config);
       const outcome = {
         intent: reply.intent ?? 'unknown',
@@ -171,6 +181,14 @@ export class CapacityPlannerAgent {
       countEvent('assistant.turn', outcome);
       return reply;
     });
+  }
+
+  /** Applies a manager edit or undo submitted from a form or button in an earlier answer. */
+  async applyAction(action: ManagerAction, options: RespondOptions = {}): Promise<AgentReply> {
+    const threadId = options.threadId ?? randomUUID();
+    const config = { configurable: { thread_id: threadId, principal: options.principal ?? LOCAL_PRINCIPAL } };
+    await this.graph.invoke({ question: 'Apply a manager edit from the planner answer', requestedAction: action }, config);
+    return this.reply(config);
   }
 
   async resolveApproval(
@@ -191,11 +209,23 @@ export class CapacityPlannerAgent {
       routedBy: string;
       usedModel: boolean;
       issues: string[];
-      output: { assessment?: { verdict: string } } | null;
+      output: {
+        assessment?: ValidatedAssessment;
+        sprintEstimate?: SprintEstimate;
+        presentation?: ReplyPresentation;
+        edit?: ReplyEdit;
+      } | null;
     }>;
     const pendingApproval = snapshot.tasks
       .flatMap((task) => task.interrupts)
       .map((entry) => entry.value as ApprovalRequest)[0];
+    const missingInputs = Array.from(
+      new Map(
+        (state.output?.assessment?.evidence.issues ?? [])
+          .flatMap((issue) => issue.requiredInputs ?? [])
+          .map((input) => [`${input.subjectId ?? ''}:${input.name}`, input])
+      ).values()
+    );
     return {
       text: pendingApproval
         ? `**Approval needed**\n${pendingApproval.summary}\n\nNothing has been changed yet. Approve or reject this request to continue.`
@@ -206,6 +236,10 @@ export class CapacityPlannerAgent {
       usedModel: state.usedModel ?? false,
       issues: state.issues ?? [],
       verdict: state.output?.assessment?.verdict,
+      missingInputs: missingInputs.length ? missingInputs : undefined,
+      sprintEstimate: state.output?.sprintEstimate,
+      presentation: state.output?.presentation,
+      edit: state.output?.edit,
       pendingApproval
     };
   }

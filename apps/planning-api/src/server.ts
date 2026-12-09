@@ -2,20 +2,40 @@ import { createHash, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { PlanningDatasetProvider } from '@planner/connectors';
-import { datasetHash, feedbackSummary, type DataPlatform } from '@planner/data';
-import { scenarioOperationSchema, type PlanningDataset, type ValidatedAssessment } from '@planner/domain';
-import { calibrationReport } from '@planner/planning';
+import {
+  datasetHash,
+  feedbackSummary,
+  ManagerEditError,
+  ManagerEditService,
+  RelayAccessError,
+  RelayConflictError,
+  type DataPlatform,
+  type RelayService
+} from '@planner/data';
+import {
+  managerLeaveInputSchema,
+  managerMembershipInputSchema,
+  managerPlanningInputSchema,
+  parseManagerAction,
+  scenarioOperationSchema,
+  type PlanningDataset,
+  type ValidatedAssessment
+} from '@planner/domain';
+import { calibrationReport, estimateSprint, Relay } from '@planner/planning';
 import {
   canUse,
   ToolError,
+  withIssueLinks,
+  type AgentReply,
   type CapacityPlannerAgent,
   type Principal,
   type ToolContext,
   type ToolRegistry,
   type ToolScope
 } from '@planner/intelligence';
-import { AuthError, type Authenticator } from '@planner/intelligence';
+import { AuthError, type Authenticator, type RelayAssistant } from '@planner/intelligence';
 import { assessmentToPptx, planToCsv } from './exports.js';
+import { relayRoutes } from './relay-routes.js';
 
 export interface ApiDependencies {
   datasets: PlanningDatasetProvider;
@@ -28,9 +48,14 @@ export interface ApiDependencies {
   allowedOrigins?: string[];
   publicUrl?: string;
   requestsPerMinute?: number;
+  /** Jira site used to turn issue keys into links in assistant tables and work lists. */
+  jiraBaseUrl?: string;
+  managerEdits?: ManagerEditService;
+  relay?: RelayService;
+  relayAssistant?: RelayAssistant;
 }
 
-type Handler = (context: {
+export type Handler = (context: {
   request: FastifyRequest;
   reply: FastifyReply;
   principal: Principal;
@@ -38,7 +63,7 @@ type Handler = (context: {
   dataset?: PlanningDataset;
 }) => Promise<unknown>;
 
-interface RouteSpec {
+export interface RouteSpec {
   method: 'GET' | 'POST';
   path: string;
   operationId: string;
@@ -50,6 +75,8 @@ interface RouteSpec {
   team?: boolean;
   scope?: ToolScope;
   idempotent?: boolean;
+  /** Changes planner data; Microsoft 365 Copilot asks the user to confirm before calling it. */
+  consequential?: boolean;
   produces?: string;
   handler: Handler;
 }
@@ -67,9 +94,24 @@ const toolErrorStatus: Record<ToolError['code'], number> = {
   DISABLED: 409,
   APPROVAL_REQUIRED: 409
 };
+const editErrorStatus: Record<ManagerEditError['code'], number> = { INVALID_INPUT: 400, NOT_FOUND: 404, CONFLICT: 409 };
+const threadIdSchema = z.string().regex(/^[\w-]{8,64}$/);
 
 export function buildServer(deps: ApiDependencies): { app: FastifyInstance; openapi: Record<string, unknown> } {
   const app = Fastify({ logger: false, bodyLimit: 262_144 });
+  const edits = deps.managerEdits ?? new ManagerEditService(deps.datasets, deps.platform);
+  const withLinks = (reply: AgentReply) => ({
+    ...reply,
+    presentation: withIssueLinks(reply.presentation, deps.jiraBaseUrl)
+  });
+  const issueUrl = (key: string) =>
+    withIssueLinks({ tables: [{ title: '', columns: [], rows: [[{ text: key, jiraKey: key }]] }] }, deps.jiraBaseUrl)
+      ?.tables?.[0]?.rows[0]?.[0]?.url;
+  const edited = <T extends object>(result: { record: T; summary: string; undoToken: string }) => ({
+    ...result.record,
+    summary: result.summary,
+    undoToken: result.undoToken
+  });
   const context = (dataset: PlanningDataset, principal: Principal): ToolContext => ({
     dataset,
     epicId: deps.epicId,
@@ -137,6 +179,22 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
     },
     {
       method: 'GET',
+      path: '/v1/teams/:teamId/sprints/:sprintName/estimate',
+      operationId: 'estimateSprint',
+      summary: 'Skill-aware P25/P50/P75 effort, completion and required working days for a sprint',
+      tag: 'planning',
+      team: true,
+      handler: async ({ request, dataset }) => {
+        const sprintName = decodeURIComponent((request.params as { sprintName: string }).sprintName);
+        try {
+          return estimateSprint(dataset as PlanningDataset, sprintName);
+        } catch (error) {
+          throw new ToolError('INVALID_INPUT', error instanceof Error ? error.message : 'Sprint cannot be estimated.');
+        }
+      }
+    },
+    {
+      method: 'GET',
       path: '/v1/teams/:teamId/schedule',
       operationId: 'getSchedule',
       summary: 'Day-by-day schedule and critical path',
@@ -201,16 +259,26 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
       tag: 'planning',
       team: true,
       query: z.object({
-        filter: z.enum(['ALL', 'BUGS', 'CARRY_OVER', 'UNASSIGNED']).default('ALL'),
+        filter: z.enum(['ALL', 'OPEN', 'BUGS', 'CARRY_OVER', 'UNASSIGNED']).default('ALL'),
+        epicId: z.string().trim().min(1).max(80).optional(),
+        version: z.string().trim().min(1).max(120).optional(),
+        statusName: z.string().trim().min(1).max(120).optional(),
         limit,
         cursor: z.string().max(64).optional()
       }),
       handler: async (call) => {
-        const items = (await tool('list_work_items', (input) => ({ filter: input.filter }))(call)) as unknown[];
+        const items = (await tool('list_work_items', (input) => ({
+          filter: input.filter,
+          epicId: input.epicId,
+          version: input.version,
+          statusName: input.statusName
+        }))(call)) as unknown[];
         const offset = decodeCursor(call.input.cursor as string | undefined);
         const size = call.input.limit as number;
         return {
-          items: items.slice(offset, offset + size),
+          items: (items as { id: string }[])
+            .slice(offset, offset + size)
+            .map((item) => ({ ...item, url: issueUrl(item.id) })),
           nextCursor: offset + size < items.length ? encodeCursor(offset + size) : null
         };
       }
@@ -225,6 +293,141 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
       idempotent: true,
       body: z.object({ operations: z.array(scenarioOperationSchema).min(1).max(10), targetDate }),
       handler: tool('simulate_scenario')
+    },
+    {
+      method: 'GET',
+      path: '/v1/teams/:teamId/manager-overrides/leave',
+      operationId: 'listManagerLeaveOverrides',
+      summary: 'List active manager-reported leave overrides',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      handler: async ({ dataset }) => deps.platform.managerLeaves.list(dataset?.teamId ?? '')
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/leave',
+      operationId: 'saveManagerLeaveOverride',
+      summary: 'Create or update manager-reported leave without writing back to Workday',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      body: managerLeaveInputSchema,
+      handler: async ({ principal, input }) =>
+        edited(await edits.saveLeave(principal.userId, managerLeaveInputSchema.parse(input)))
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/leave/:id/revoke',
+      operationId: 'revokeManagerLeaveOverride',
+      summary: 'Revoke an active manager-reported leave override',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      handler: async ({ request, principal }) =>
+        edited(await edits.revokeLeave(principal.userId, (request.params as { id: string }).id))
+    },
+    {
+      method: 'GET',
+      path: '/v1/teams/:teamId/members',
+      operationId: 'listTeamMembers',
+      summary: 'Connector-known members and their effective planning-team status',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      handler: async ({ dataset }) => {
+        const available = await edits.directory(dataset);
+        const effectiveIds = new Set(dataset?.employees.map((employee) => employee.id));
+        const overrides = await deps.platform.managerMembership.list(dataset?.teamId ?? '');
+        const overrideByEmployee = new Map(overrides.map((override) => [override.employeeId, override]));
+        return available.map((employee) => ({
+          ...employee,
+          sourceTeamId: employee.teamId,
+          inPlanningTeam: effectiveIds.has(employee.id),
+          isCrossTeam: employee.teamId !== (dataset?.teamId ?? ''),
+          managerOverride: overrideByEmployee.get(employee.id)
+        }));
+      }
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/membership',
+      operationId: 'saveManagerMembershipOverride',
+      summary: 'Include or exclude a connector-known person from the planning team',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      body: managerMembershipInputSchema,
+      handler: async ({ principal, input }) =>
+        edited(await edits.saveMembership(principal.userId, managerMembershipInputSchema.parse(input)))
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/membership/:id/revoke',
+      operationId: 'revokeManagerMembershipOverride',
+      summary: 'Remove a manager membership override and return to connector membership',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      handler: async ({ request, principal }) =>
+        edited(await edits.revokeMembership(principal.userId, (request.params as { id: string }).id))
+    },
+    {
+      method: 'GET',
+      path: '/v1/teams/:teamId/manager-overrides/planning',
+      operationId: 'getManagerPlanningSettings',
+      summary: 'Current manager-edited planning dates, target and working pattern',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      handler: async ({ dataset }) => (await deps.platform.managerPlanning.get(dataset?.teamId ?? '')) ?? null
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/planning',
+      operationId: 'saveManagerPlanningSettings',
+      summary: 'Create or update the planning values managers supplied when connector data was incomplete',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      body: managerPlanningInputSchema,
+      handler: async ({ principal, input }) =>
+        edited(await edits.savePlanning(principal.userId, managerPlanningInputSchema.parse(input)))
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/planning/revoke',
+      operationId: 'revokeManagerPlanningSettings',
+      summary: 'Revert manager planning values to connector or configured data',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      handler: async ({ principal }) => edited(await edits.revokePlanning(principal.userId))
+    },
+    {
+      method: 'POST',
+      path: '/v1/teams/:teamId/manager-overrides/undo',
+      operationId: 'undoManagerEdit',
+      summary: 'Undo a manager edit within 24 hours using the undoToken it returned',
+      tag: 'governance',
+      team: true,
+      scope: 'team:write',
+      idempotent: true,
+      consequential: true,
+      body: z.object({ token: z.uuid() }),
+      handler: async ({ principal, input }) => edits.undo(principal.userId, input.token as string)
     },
     {
       method: 'GET',
@@ -322,10 +525,7 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
       idempotent: true,
       body: z.object({
         message: z.string().min(1).max(2000),
-        threadId: z
-          .string()
-          .regex(/^[\w-]{8,64}$/)
-          .optional()
+        threadId: threadIdSchema.optional()
       }),
       handler: async ({ principal, input }) => {
         const threadId = (input.threadId as string | undefined) ?? randomUUID();
@@ -333,7 +533,25 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
           threadId: thread(principal, threadId),
           principal
         });
-        return { ...reply, threadId };
+        return { ...withLinks(reply), threadId };
+      }
+    },
+    {
+      method: 'POST',
+      path: '/v1/assistant/actions',
+      operationId: 'applyAssistantAction',
+      summary: 'Apply a manager edit or undo submitted from an assistant answer (form or button)',
+      tag: 'assistant',
+      scope: 'team:write',
+      idempotent: true,
+      body: z.object({ threadId: threadIdSchema.optional(), action: z.record(z.string(), z.unknown()) }),
+      handler: async ({ principal, input }) => {
+        const threadId = (input.threadId as string | undefined) ?? randomUUID();
+        const reply = await deps.agent.applyAction(parseManagerAction(input.action), {
+          threadId: thread(principal, threadId),
+          principal
+        });
+        return { ...withLinks(reply), threadId };
       }
     },
     {
@@ -351,7 +569,7 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
           { approved: input.approved as boolean, approverId: principal.userId },
           principal
         );
-        return { ...reply, threadId };
+        return { ...withLinks(reply), threadId };
       }
     },
     {
@@ -362,7 +580,8 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
       tag: 'knowledge',
       query: z.object({ q: z.string().min(2).max(500), top: z.coerce.number().int().min(1).max(10).default(5) }),
       handler: tool('search_knowledge', (input) => ({ query: input.q, top: input.top }))
-    }
+    },
+    ...(deps.relay ? relayRoutes(deps.relay, deps.relayAssistant) : [])
   ];
 
   app.addHook('onRequest', async (request, reply) => {
@@ -391,6 +610,12 @@ export function buildServer(deps: ApiDependencies): { app: FastifyInstance; open
         .send({ error: 'unauthorized', message: error.message });
     if (error instanceof ToolError)
       return reply.code(toolErrorStatus[error.code]).send({ error: error.code.toLowerCase(), message: error.message });
+    if (error instanceof ManagerEditError)
+      return reply.code(editErrorStatus[error.code]).send({ error: error.code.toLowerCase(), message: error.message });
+    if (error instanceof RelayAccessError) return reply.code(403).send({ error: 'forbidden', message: error.message });
+    if (error instanceof RelayConflictError) return reply.code(409).send({ error: 'conflict', message: error.message });
+    if (error instanceof Relay.RelayError)
+      return reply.code(400).send({ error: 'invalid_request', message: error.message });
     if (error instanceof z.ZodError)
       return reply
         .code(400)
@@ -479,6 +704,7 @@ function openApiDocument(routes: RouteSpec[], publicUrl = 'http://localhost:8090
       operationId: spec.operationId,
       summary: spec.summary,
       tags: [spec.tag],
+      ...(spec.consequential ? { 'x-openai-isConsequential': true } : {}),
       parameters: [
         ...pathParameters,
         ...queryParameters,

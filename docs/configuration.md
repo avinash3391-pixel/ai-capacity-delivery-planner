@@ -11,7 +11,7 @@ In Azure, Bicep sets the infrastructure settings (marked **Azure** below). Your 
 | `NODE_ENV` | `development` | `production` forbids `API_AUTH_MODE=dev`. **Azure:** `production` |
 | `PORT` | 3978 | Teams bot port (each container's port in Azure) |
 | `TEAMS_SKIP_AUTH` | `false` | `true` only for Agents Playground on localhost |
-| `DATA_SOURCE` | `mock` | `mock` or `real` (Jira + Workday + optional Aha!/Graph) |
+| `DATA_SOURCE` | `mock` | `mock`, `real` (Jira + Workday), or `hybrid` (live Jira with mock team/capacity/leave fallback) |
 | `MOCK_SCENARIO` | `baseline` | `baseline`, `enriched`, `not-feasible`, `degraded`, `red-team` |
 | `DATA_CACHE_TTL_SECONDS` | 300 | Cache for fetched datasets |
 | `PLANNING_TEAM_ID`, `PLANNING_TEAM_NAME`, `PLANNING_EPIC_ID` | – | Required for real data. The demo uses team `phoenix`, epic `PDS-117632` |
@@ -120,6 +120,7 @@ The Teams SDK also reads `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` and `MANAGED_
 ## Validation rules enforced at startup
 
 - `DATA_SOURCE=real` requires the planning team, epic, Jira URL and token, and Workday token URL, report URL, client id and secret.
+- `DATA_SOURCE=hybrid` requires the planning team, epic, Jira URL and token. Workday credentials are optional and unused. Each live Jira assignee gets a simulated planning profile: skills from `JIRA_REQUIRED_SKILLS_FIELD` and issue text, an inferred role, calendar capacity from the planning window with one hour of daily overhead, and illustrative leave. All of it is labelled simulated until Workday is connected; `MOCK_SCENARIO` selects the fallback planning defaults.
 - `AHA_ENABLED=true` requires `AHA_BASE_URL` and `AHA_API_TOKEN`. `FEATURE_FORECAST_SERVICE=true` requires `FORECAST_SERVICE_URL`. `FEATURE_MEETING_LOAD=true` requires `GRAPH_TENANT_ID` and `GRAPH_CLIENT_ID`.
 - `DATA_STORE=postgres` requires `DATABASE_URL`.
 - `API_AUTH_MODE=entra` requires `ENTRA_TENANT_ID` and `ENTRA_API_AUDIENCE`. `API_AUTH_MODE=dev` with `NODE_ENV=production` is rejected.

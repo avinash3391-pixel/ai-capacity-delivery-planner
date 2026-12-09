@@ -58,7 +58,7 @@ flowchart LR
 | Teams bot | `apps/teams-bot` | 3978 | Chat with Adaptive Cards, approvals, feedback, proactive alerts and weekly digest. Teams app package and Copilot declarative agent in `appPackage/`. |
 | Planning API | `apps/planning-api` | 8090 | REST/OpenAPI over the tool registry and assistant; Entra ID auth, ETags, idempotency, exports. Also hosts `migrate.js`. |
 | MCP server | `apps/mcp-server` | 8091 (`/mcp`) | Read-only planner tools, resources and prompts over stdio or Streamable HTTP (Copilot Studio, IDE agents). |
-| Web dashboard | `apps/web` | 5173 dev, 8080 container | React 19 + Fluent UI SPA served by nginx, which proxies `/v1` to the API. Also the Teams personal tab. |
+| Planner UI | `apps/web` | 5173 dev, 8080 container | React 19 + Fluent UI SPA served by nginx, which proxies `/v1` to the API. The same experience runs in the browser and the Teams personal tab/task module. It includes team setup and sprint estimation. |
 | Sync worker | `apps/sync-worker` | 8081 | Reconciles sources, stores snapshots, recomputes plans, records predictions and outcomes, evaluates alerts, sends the digest, exports audit, ingests knowledge, receives Jira webhooks. Runs as a single replica. |
 | Forecast service | `apps/forecast-service` (Python) | 8080 internal | Optional effort-quantile service (FastAPI); the TypeScript fallback is always available. |
 | Migration job | planning-api image | – | Applies SQL migrations and grants database roles before each rollout. |
@@ -110,7 +110,7 @@ npm workspaces plus Turborepo. Packages are *source-first* (`exports` points at 
 | `@planner/fixtures` | Mock datasets (baseline, enriched, not-feasible, degraded, red-team) and the demo knowledge corpus. |
 | `@planner/planning` | Deterministic engine: calendar, capacity, skills, allocation, scheduler, forecast, estimation, scenarios, risks, recommendations, planner, dataset and response validation, calibration. |
 | `@planner/connectors` | Resilient HTTP client; Jira, Workday, Aha!, Graph and forecast-service clients; the enterprise dataset provider and mock provider. |
-| `@planner/data` | Ports and adapters: memory, PostgreSQL, Redis, Service Bus, Blob; migrations; outbox, snapshots, audit export, learning store. |
+| `@planner/data` | Ports and adapters: memory, PostgreSQL, Redis, Service Bus, Blob; migrations; manager leave/membership/planning override stores; dataset overlay providers; outbox, snapshots, audit export and learning store. |
 | `@planner/knowledge` | Chunking, embeddings, vector and full-text indexes (memory, PostgreSQL, Azure AI Search), sources, ingestion, hybrid search. |
 | `@planner/intelligence` | Intents, tool registry and RBAC, specialists, LangGraph assistant, models, guardrails, grounding gate, Entra auth, MCP client. |
 | `@planner/evals` | Golden and model evaluation suites and the runner (`npm run eval`). |

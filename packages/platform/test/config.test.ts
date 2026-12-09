@@ -52,6 +52,21 @@ describe('loadConfig', () => {
     expect(issues).toContain('WORKDAY_CLIENT_SECRET is required when DATA_SOURCE=real.');
   });
 
+  it('accepts hybrid mode with Jira but without Workday credentials', () => {
+    const config = loadConfig({
+      DATA_SOURCE: 'hybrid',
+      PLANNING_TEAM_ID: 'phoenix',
+      PLANNING_TEAM_NAME: 'Team Phoenix',
+      PLANNING_EPIC_ID: 'PDS-120851',
+      JIRA_BASE_URL: 'https://example.atlassian.net',
+      JIRA_API_TOKEN: 'token'
+    });
+
+    expect(config.data.source).toBe('hybrid');
+    expect(config.workday).toBeUndefined();
+    expect(config.jira).toEqual(expect.objectContaining({ baseUrl: 'https://example.atlassian.net', token: 'token' }));
+  });
+
   it('builds typed connector sections in real data mode', () => {
     const config = loadConfig({
       ...realModeEnvironment,
@@ -112,6 +127,25 @@ describe('loadConfig', () => {
   it('requires model settings when the LLM is enabled', () => {
     expect(() => loadConfig({ LLM_ENABLED: 'true' })).toThrow('LLM_SPECIALIST_MODEL is required');
     expect(() => loadConfig({ LLM_ENABLED: 'true', LLM_SPECIALIST_MODEL: 'gpt' })).toThrow('LLM_ENDPOINT is required');
+  });
+
+  it('loads an Entra group-to-team map for Relay multi-team access', () => {
+    const config = loadConfig({
+      ENTRA_TENANT_ID: 'tenant',
+      ENTRA_API_AUDIENCE: 'planner-api',
+      ENTRA_GROUP_TEAM_MAP: '{"group-a":["phoenix"],"group-b":["orion"]}'
+    });
+    expect(config.api.entra).toMatchObject({
+      tenantId: 'tenant',
+      audience: 'planner-api',
+      groupTeamMap: { 'group-a': ['phoenix'], 'group-b': ['orion'] }
+    });
+  });
+
+  it('rejects an invalid Entra group-to-team map', () => {
+    expect(() => loadConfig({ ENTRA_GROUP_TEAM_MAP: '{"group":"phoenix"}' })).toThrow(
+      'ENTRA_GROUP_TEAM_MAP must map Entra group IDs to arrays of team IDs.'
+    );
   });
 });
 

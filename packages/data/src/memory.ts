@@ -12,6 +12,15 @@ import type {
   ForecastPrediction,
   IdempotencyStore,
   LearningStore,
+  ManagerLeaveInput,
+  ManagerLeaveOverride,
+  ManagerLeaveStore,
+  ManagerMembershipInput,
+  ManagerMembershipOverride,
+  ManagerMembershipStore,
+  ManagerPlanningSettings,
+  ManagerPlanningSettingsInput,
+  ManagerPlanningSettingsStore,
   MessageBus,
   Outbox,
   OutboxEntry,
@@ -20,6 +29,7 @@ import type {
   StoredDataset
 } from './ports.js';
 import { subscriptionAccepts } from './ports.js';
+import { MemoryRelayStore } from './relay-store.js';
 import { datasetHash } from './snapshots.js';
 
 type Clock = () => number;
@@ -46,6 +56,171 @@ export class MemoryDatasetStore implements DatasetStore {
   async latestDataset(teamId: string) {
     const latest = this.rows.filter((row) => row.teamId === teamId).at(-1);
     return latest ? structuredClone(latest) : undefined;
+  }
+}
+
+export class MemoryManagerLeaveStore implements ManagerLeaveStore {
+  readonly rows: ManagerLeaveOverride[] = [];
+
+  async list(teamId: string, employeeId?: string) {
+    return structuredClone(
+      this.rows
+        .filter((row) => row.teamId === teamId && row.active && (!employeeId || row.employeeId === employeeId))
+        .sort((left, right) => left.startDate.localeCompare(right.startDate) || left.id.localeCompare(right.id))
+    );
+  }
+
+  async save(teamId: string, actor: string, input: ManagerLeaveInput) {
+    const existing = input.id
+      ? this.rows.find((row) => row.teamId === teamId && row.id === input.id)
+      : undefined;
+    if (input.id && !existing) throw new Error(`Unknown manager leave ${input.id}.`);
+    const now = new Date().toISOString();
+    const row: ManagerLeaveOverride = {
+      ...input,
+      id: existing?.id ?? input.id ?? randomUUID(),
+      teamId,
+      actor,
+      revision: (existing?.revision ?? 0) + 1,
+      active: true,
+      reconciled: false,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+    if (existing) this.rows.splice(this.rows.indexOf(existing), 1, row);
+    else this.rows.push(row);
+    return structuredClone(row);
+  }
+
+  async revoke(teamId: string, id: string, actor: string) {
+    return this.transition(teamId, id, actor, { active: false, reconciled: false });
+  }
+
+  async reconcile(teamId: string, id: string, actor: string) {
+    return this.transition(teamId, id, actor, { reconciled: true });
+  }
+
+  private transition(
+    teamId: string,
+    id: string,
+    actor: string,
+    values: Partial<Pick<ManagerLeaveOverride, 'active' | 'reconciled'>>
+  ) {
+    const existing = this.rows.find((row) => row.teamId === teamId && row.id === id);
+    if (!existing) return undefined;
+    const row: ManagerLeaveOverride = {
+      ...existing,
+      ...values,
+      actor,
+      revision: existing.revision + 1,
+      updatedAt: new Date().toISOString()
+    };
+    this.rows.splice(this.rows.indexOf(existing), 1, row);
+    return structuredClone(row);
+  }
+}
+
+export class MemoryManagerMembershipStore implements ManagerMembershipStore {
+  readonly rows: ManagerMembershipOverride[] = [];
+
+  async list(teamId: string, employeeId?: string) {
+    return structuredClone(
+      this.rows.filter(
+        (row) => row.teamId === teamId && row.active && (!employeeId || row.employeeId === employeeId)
+      )
+    );
+  }
+
+  async save(teamId: string, actor: string, input: ManagerMembershipInput) {
+    const existing = input.id
+      ? this.rows.find((row) => row.teamId === teamId && row.id === input.id)
+      : this.rows.find((row) => row.teamId === teamId && row.employeeId === input.employeeId && row.active);
+    if (input.id && !existing) throw new Error(`Unknown membership override ${input.id}.`);
+    const now = new Date().toISOString();
+    const row: ManagerMembershipOverride = {
+      ...input,
+      id: existing?.id ?? input.id ?? randomUUID(),
+      teamId,
+      actor,
+      revision: (existing?.revision ?? 0) + 1,
+      active: true,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+    if (existing) this.rows.splice(this.rows.indexOf(existing), 1, row);
+    else this.rows.push(row);
+    return structuredClone(row);
+  }
+
+  async revoke(teamId: string, id: string, actor: string) {
+    const existing = this.rows.find((row) => row.teamId === teamId && row.id === id);
+    if (!existing) return undefined;
+    const row: ManagerMembershipOverride = {
+      ...existing,
+      actor,
+      revision: existing.revision + 1,
+      active: false,
+      updatedAt: new Date().toISOString()
+    };
+    this.rows.splice(this.rows.indexOf(existing), 1, row);
+    return structuredClone(row);
+  }
+}
+
+export class MemoryManagerPlanningSettingsStore implements ManagerPlanningSettingsStore {
+  private readonly rows = new Map<string, ManagerPlanningSettings>();
+
+  async get(teamId: string) {
+    const row = this.rows.get(teamId);
+    return row?.active ? structuredClone(row) : undefined;
+  }
+
+  async save(teamId: string, actor: string, input: ManagerPlanningSettingsInput) {
+    const existing = this.rows.get(teamId);
+    const supplied = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+    return this.write(teamId, actor, { ...(existing?.active ? existing : {}), ...supplied } as ManagerPlanningSettingsInput);
+  }
+
+  async replace(teamId: string, actor: string, input: ManagerPlanningSettingsInput) {
+    return this.write(teamId, actor, input);
+  }
+
+  private write(teamId: string, actor: string, values: ManagerPlanningSettingsInput) {
+    const existing = this.rows.get(teamId);
+    const now = new Date().toISOString();
+    const row: ManagerPlanningSettings = {
+      planningStartDate: values.planningStartDate,
+      planningEndDate: values.planningEndDate,
+      hoursPerWorkday: values.hoursPerWorkday,
+      workdaysPerWeek: values.workdaysPerWeek,
+      targetWorkItemId: values.targetWorkItemId,
+      targetDate: values.targetDate,
+      currentSprintName: values.currentSprintName,
+      reason: values.reason,
+      id: existing?.id ?? randomUUID(),
+      teamId,
+      actor,
+      revision: (existing?.revision ?? 0) + 1,
+      active: true,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+    this.rows.set(teamId, row);
+    return structuredClone(row);
+  }
+
+  async revoke(teamId: string, actor: string) {
+    const existing = this.rows.get(teamId);
+    if (!existing) return undefined;
+    const row: ManagerPlanningSettings = {
+      ...existing,
+      actor,
+      revision: existing.revision + 1,
+      active: false,
+      updatedAt: new Date().toISOString()
+    };
+    this.rows.set(teamId, row);
+    return structuredClone(row);
   }
 }
 
@@ -228,6 +403,9 @@ export function createMemoryDataPlatform(clock: Clock = Date.now): DataPlatform 
   return {
     kind: 'memory',
     datasets: new MemoryDatasetStore(),
+    managerLeaves: new MemoryManagerLeaveStore(),
+    managerMembership: new MemoryManagerMembershipStore(),
+    managerPlanning: new MemoryManagerPlanningSettingsStore(),
     audit: new MemoryAuditLog(),
     learning: new MemoryLearningStore(),
     outbox: new MemoryOutbox(),
@@ -236,6 +414,7 @@ export function createMemoryDataPlatform(clock: Clock = Date.now): DataPlatform 
     idempotency: new MemoryIdempotencyStore(clock),
     rateLimiter: new MemoryRateLimiter(clock),
     blobs: new MemoryBlobStore(),
+    relay: new MemoryRelayStore(),
     close: async () => undefined
   };
 }

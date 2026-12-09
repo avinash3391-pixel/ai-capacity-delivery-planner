@@ -3,6 +3,7 @@ export interface Assessment {
   verdict: 'FEASIBLE' | 'AT_RISK' | 'NOT_FEASIBLE' | 'NOT_ENOUGH_DATA';
   reason: string;
   evidence: {
+    epicId: string;
     dates: { asOfDate?: string; configuredTargetDate?: string };
     capacity: {
       formula: string;
@@ -39,6 +40,7 @@ export interface Assessment {
 export interface CapacityResponse {
   equation: string;
   team: {
+    window: { startDate: string; endDate: string; workingDays: number; hoursPerWorkday: number };
     people: {
       employeeId: string;
       employeeName: string;
@@ -48,8 +50,19 @@ export interface CapacityResponse {
       holidayHours: number;
       overheadHours: number;
       otherAssignedHours: number;
+      netCapacityHours: number;
+      epicAssignedHours: number;
       availableForEpicHours: number;
+      overallocatedHours: number;
     }[];
+    totals: {
+      grossHours: number;
+      leaveHours: number;
+      overheadHours: number;
+      otherAssignedHours: number;
+      netCapacityHours: number;
+      availableForEpicHours: number;
+    };
   };
 }
 
@@ -87,7 +100,87 @@ export interface ScenarioComparison {
 export interface AssistantReply {
   text: string;
   threadId: string;
+  intent?: string;
+  routedBy?: string;
+  usedModel?: boolean;
+  issues?: string[];
+  verdict?: string;
+  missingInputs?: {
+    name: string;
+    label: string;
+    type: 'date' | 'number' | 'text';
+    required: boolean;
+    subjectId?: string;
+    currentValue?: string | number;
+  }[];
   pendingApproval?: { summary: string };
+  presentation?: ReplyPresentation;
+  edit?: ReplyEdit;
+}
+
+export type ReplyTone = 'neutral' | 'positive' | 'warning' | 'danger';
+
+/** A planner-only manager edit; the API validates every field again before saving. */
+export interface ManagerActionRequest {
+  kind: string;
+  [field: string]: unknown;
+}
+
+export interface ReplyTableCell {
+  text: string;
+  jiraKey?: string;
+  url?: string;
+  action?: { label: string; request: ManagerActionRequest; destructive?: boolean };
+}
+
+export interface ReplyTable {
+  title: string;
+  columns: string[];
+  rows: ReplyTableCell[][];
+}
+
+export type ReplyChart =
+  | { kind: 'bar'; title: string; unit: string; points: { label: string; value: number; tone?: ReplyTone }[] }
+  | { kind: 'stacked'; title: string; unit: string; series: string[]; rows: { label: string; values: number[] }[] }
+  | { kind: 'gauge'; title: string; value: number; max: number; unit: string; tone?: ReplyTone };
+
+export interface ReplyFormField {
+  name: string;
+  label: string;
+  type: 'date' | 'number' | 'text' | 'choice';
+  required?: boolean;
+  value?: string;
+  placeholder?: string;
+  min?: number;
+  max?: number;
+  choices?: { value: string; label: string }[];
+}
+
+export interface ReplyForm {
+  id: string;
+  title: string;
+  description?: string;
+  submitLabel: string;
+  kind: string;
+  fixed?: Record<string, string>;
+  fields: ReplyFormField[];
+}
+
+export interface ReplyPresentation {
+  title?: string;
+  status?: { label: string; detail?: string; tone?: ReplyTone };
+  freshness?: { label: string; detail?: string };
+  kpis?: { label: string; value: string; detail?: string; tone?: ReplyTone }[];
+  charts?: ReplyChart[];
+  tables?: ReplyTable[];
+  forms?: ReplyForm[];
+  note?: string;
+}
+
+export interface ReplyEdit {
+  summary: string;
+  undoToken?: string;
+  undone?: boolean;
 }
 
 export const verdictLabel: Record<Assessment['verdict'], string> = {

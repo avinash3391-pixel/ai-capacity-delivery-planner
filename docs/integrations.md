@@ -4,7 +4,7 @@ All enterprise sources are **read-only** except the approved Jira write-back. Cr
 
 ## How data is assembled
 
-`createPlanningDatasetProvider()` returns the mock provider (`DATA_SOURCE=mock`, scenario `MOCK_SCENARIO`) or `EnterprisePlanningDatasetProvider` (`DATA_SOURCE=real`). Real and mock records are never mixed. The enterprise provider:
+`createPlanningDatasetProvider()` returns the mock provider (`DATA_SOURCE=mock`, scenario `MOCK_SCENARIO`) or `EnterprisePlanningDatasetProvider` (`DATA_SOURCE=real`). Real and mock records are never mixed unless `DATA_SOURCE=hybrid` is explicitly selected. In hybrid mode live Jira work and metadata are combined with a simulated team profile and the result is labeled `HYBRID`. The roster contains the unique live Jira assignees (account id and display name stay authoritative, so assigned work reduces their bandwidth). For each person, `createHybridMockPlanningDataset()` derives skills from `JIRA_REQUIRED_SKILLS_FIELD` and from issue titles, descriptions and labels (React Native, React, TypeScript, Java, Node.js, APIs, QA automation, API testing, SQL, Kubernetes, CI/CD, cloud); it records the evidencing Jira keys and the source `SIMULATED`. It then infers a role (marked "(inferred)"), applies calendar capacity from the planning window with one hour of daily overhead, and adds deterministic illustrative leave. People without technical evidence get a generic `Software Delivery` capability. Nothing is presented as Workday data: answers label skills as simulated and say Workday is not connected. Locations, managers, FTE and extra team members are never invented. The enterprise provider:
 
 1. Loads Jira, Workday, Aha! (optional) and Graph meeting load (optional) **in parallel with `Promise.allSettled`**.
 2. Records `sourceHealth` per source (`OK`, `DEGRADED`, `DOWN`, with a message) and `sourceTimestamps`. Failed optional sources degrade the answer; failed required data leads to `NOT_ENOUGH_DATA` (`SOURCE_UNAVAILABLE`) instead of a guess.
@@ -12,7 +12,7 @@ All enterprise sources are **read-only** except the approved Jira write-back. Cr
 4. Adds skill evidence from completed Jira work (`withHistorySkillEvidence`).
 5. Validates the result against the canonical Zod schema.
 
-Real mode needs at least `PLANNING_TEAM_ID`, `PLANNING_TEAM_NAME`, `PLANNING_EPIC_ID`, `JIRA_BASE_URL`, `JIRA_API_TOKEN` and the four `WORKDAY_*` OAuth/report settings; startup fails with a list of missing keys otherwise.
+Real mode needs at least `PLANNING_TEAM_ID`, `PLANNING_TEAM_NAME`, `PLANNING_EPIC_ID`, `JIRA_BASE_URL`, `JIRA_API_TOKEN` and the four `WORKDAY_*` OAuth/report settings; startup fails with a list of missing keys otherwise. Hybrid mode needs the planning team/epic and Jira settings, but deliberately does not require Workday credentials; capacity, leave and team data come from mock fallback.
 
 ## Resilient HTTP client
 

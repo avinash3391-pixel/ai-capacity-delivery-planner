@@ -1,0 +1,1 @@
+DROP TABLE manager_membership_overrides;

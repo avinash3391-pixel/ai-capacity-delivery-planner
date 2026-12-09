@@ -38,15 +38,15 @@
   ],
   "staticTabs": [
     {
-      "entityId": "dashboard",
-      "name": "Dashboard",
+      "entityId": "planner",
+      "name": "Planner",
       "contentUrl": "${{DASHBOARD_URL}}/?inTeams=true",
       "websiteUrl": "${{DASHBOARD_URL}}",
       "scopes": ["personal"]
     }
   ],
   "permissions": ["identity", "messageTeamMembers"],
-  "validDomains": ["${{DASHBOARD_DOMAIN}}"],
+  "validDomains": ["${{DASHBOARD_DOMAIN}}", "${{JIRA_DOMAIN}}"],
   "webApplicationInfo": {
     "id": "${{AAD_APP_CLIENT_ID}}",
     "resource": "api://${{DASHBOARD_DOMAIN}}/${{AAD_APP_CLIENT_ID}}"

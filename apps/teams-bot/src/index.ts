@@ -1,11 +1,30 @@
 import '@planner/platform/load-env';
 import { App, ExpressAdapter } from '@microsoft/teams.apps';
 import { createPlanningDatasetProvider, defaultEpicId } from '@planner/connectors';
-import { createDataPlatform, type AlertDelivery, type WeeklyDigest } from '@planner/data';
-import { CapacityPlannerAgent, createCheckpointer, type Role } from '@planner/intelligence';
+import {
+  createDataPlatform,
+  ManagerEditService,
+  ManagerLeaveDatasetProvider,
+  ManagerPlanningDatasetProvider,
+  ManagerRosterDatasetProvider,
+  RelayService,
+  type AlertDelivery,
+  type WeeklyDigest
+} from '@planner/data';
+import { parseManagerAction } from '@planner/domain';
+import { createRelayCalendar, createRelayNetwork } from '@planner/fixtures';
+import {
+  CapacityPlannerAgent,
+  createCheckpointer,
+  createRelayAssistant,
+  withIssueLinks,
+  type AgentReply,
+  type RelayConversationTurn,
+  type Role
+} from '@planner/intelligence';
 import { loadConfig, log } from '@planner/platform';
 import { alertCard, answerCard, approvalCard, asAttachment, digestCard } from './cards.js';
-import { principalForTeamsUser } from './identity.js';
+import { principalForTeamsUser, relayAssistantScope } from './identity.js';
 
 const config = loadConfig();
 const skipAuth = config.teamsSkipAuth;
@@ -19,11 +38,28 @@ const identity = {
 
 const http = new ExpressAdapter();
 const app = new App({ dangerouslyAllowUnauthenticatedRequests: skipAuth, httpServerAdapter: http });
-const planner = new CapacityPlannerAgent(createPlanningDatasetProvider(), defaultEpicId(config), {
+const datasets = new ManagerPlanningDatasetProvider(
+  new ManagerLeaveDatasetProvider(
+    new ManagerRosterDatasetProvider(createPlanningDatasetProvider(), platform.managerMembership),
+    platform.managerLeaves
+  ),
+  platform.managerPlanning
+);
+const planner = new CapacityPlannerAgent(datasets, defaultEpicId(config), {
   checkpointer: await createCheckpointer(config),
   audit: platform.audit,
-  rateLimiter: platform.rateLimiter
+  rateLimiter: platform.rateLimiter,
+  managerEdits: new ManagerEditService(datasets, platform)
 });
+const relayAsOf = new Date().toISOString().slice(0, 10);
+const relay = new RelayService({
+  store: platform.relay,
+  calendar: createRelayCalendar(relayAsOf),
+  seed: () => createRelayNetwork(relayAsOf),
+  audit: platform.audit
+});
+const relayAssistant = createRelayAssistant(relay, config);
+const relayThreads = new Map<string, RelayConversationTurn[]>();
 
 http.get('/', (_request: unknown, response: { status(code: number): { json(body: object): void } }) => {
   response
@@ -38,10 +74,115 @@ async function rememberConversation(conversationId: string) {
     await platform.cache.set(key, [...known, conversationId].slice(-200), 365 * 86_400);
 }
 
+const render = (reply: AgentReply) =>
+  reply.pendingApproval
+    ? approvalCard(reply.pendingApproval, reply.threadId)
+    : answerCard(
+        { ...reply, presentation: withIssueLinks(reply.presentation, config.jira?.baseUrl) },
+        config.api.dashboardUrl,
+        config.jira?.baseUrl
+      );
+
 async function answer(message: string, conversationId: string, aadObjectId: string | undefined) {
   const principal = principalForTeamsUser(aadObjectId, identity);
-  const reply = await planner.respondDetailed(message, { threadId: conversationId, principal });
-  return reply.pendingApproval ? approvalCard(reply.pendingApproval, reply.threadId) : answerCard(reply);
+  const history = relayThreads.get(conversationId) ?? [];
+  const actor = { userId: principal.userId, roles: principal.roles, teamIds: principal.teamIds };
+  const response =
+    relayAssistantScope(principal) === 'program'
+      ? await relayAssistant.answerProgram(actor, message, undefined, history)
+      : await relayAssistant.answer(actor, teamId, message, undefined, history);
+  relayThreads.set(
+    conversationId,
+    [
+      ...history,
+      { role: 'user', content: message } as const,
+      { role: 'assistant', content: response.text } as const
+    ].slice(-10)
+  );
+  const reply: AgentReply = {
+    text: response.text,
+    threadId: conversationId,
+    intent: response.orchestration?.intent,
+    routedBy: response.orchestration?.routedBy,
+    usedModel: response.orchestration?.usedModel ?? false,
+    issues: response.orchestration?.fallbackReason ? [response.orchestration.fallbackReason] : [],
+    presentation: {
+      ...(response.priorities?.length
+        ? {
+            status: {
+              label: response.priorities[0].title,
+              detail: response.priorities[0].detail,
+              tone: 'danger'
+            }
+          }
+        : {}),
+      ...(response.table
+        ? {
+            tables: [relayPresentationTable(response.table.columns, response.table.rows)]
+          }
+        : {}),
+      note: response.followUps?.join(' · ')
+    }
+  };
+  return render(reply);
+}
+
+function relayPresentationTable(columns: string[], rows: string[][]) {
+  if (!(columns[0] === 'Owner' && columns.includes('Jira'))) {
+    return {
+      title: 'Planning evidence',
+      columns,
+      rows: rows.map((row) => row.map((value) => issueCell(value)))
+    };
+  }
+  const owner = columns.indexOf('Owner');
+  const jira = columns.indexOf('Jira');
+  const title = columns.indexOf('Title');
+  const status = columns.indexOf('Status');
+  const remaining = columns.indexOf('Remaining');
+  return {
+    title: 'Relay Jira assignments',
+    columns: ['Work item', 'Owner', 'Status', 'Left'],
+    rows: rows.map((row) => [
+      issueCell(row[jira] ?? '—', row[title]),
+      { text: row[owner] ?? 'Unassigned' },
+      { text: row[status] ?? '—' },
+      { text: row[remaining] ?? '—' }
+    ])
+  };
+}
+
+function issueCell(key: string, title?: string) {
+  const jiraKey = /^[A-Z][A-Z0-9]+-\d+$/.test(key) ? key : undefined;
+  const url = jiraKey ? issueUrl(jiraKey) : undefined;
+  return { text: title ? `${key}\n${title}` : key, ...(jiraKey ? { jiraKey } : {}), ...(url ? { url } : {}) };
+}
+
+function issueUrl(key: string) {
+  // Relay mock issues are not PDS issues in the old classic dataset and must stay local.
+  // A real Jira base URL is used only for live-data mode.
+  if (config.data.source !== 'mock' && config.jira?.baseUrl) {
+    return `${config.jira.baseUrl.replace(/\/+$/, '')}/browse/${encodeURIComponent(key)}`;
+  }
+  const dashboard = config.api.dashboardUrl ?? (skipAuth ? 'http://localhost:5173' : undefined);
+  return dashboard ? `${dashboard.replace(/\/+$/, '')}/planning/progress?jira=${encodeURIComponent(key)}` : undefined;
+}
+
+const notice = (value: string) => ({
+  statusCode: 200 as const,
+  type: 'application/vnd.microsoft.activity.message' as const,
+  value
+});
+
+/** Show-card form inputs are namespaced by form id so several forms can share one card. */
+function submittedValues(data: Record<string, unknown>): Record<string, unknown> {
+  const formId = typeof data.formId === 'string' ? data.formId : undefined;
+  return Object.fromEntries(
+    Object.entries(data).flatMap(([key, value]) => {
+      if (formId && key.startsWith(`${formId}.`)) return [[key.slice(formId.length + 1), value]];
+      return key.includes('.') ? [] : [[key, value]];
+    })
+  );
 }
 
 app.on('message', async ({ send, activity }) => {
@@ -66,6 +207,29 @@ app.on('card.action', async ({ activity, send }) => {
       type: 'application/vnd.microsoft.activity.message' as const,
       value: result.text
     };
+  }
+  if (action.verb === 'manager_edit' || action.verb === 'save_planning_inputs') {
+    let request;
+    try {
+      request = parseManagerAction(
+        action.verb === 'save_planning_inputs'
+          ? { ...submittedValues(data), kind: 'SAVE_PLANNING' }
+          : submittedValues(data)
+      );
+    } catch {
+      return notice('Some values are missing or invalid. Check the form and try again.');
+    }
+    const reply = await planner.applyAction(request, { threadId: activity.conversation.id, principal });
+    const card = render(reply);
+    // The SDK types refreshed cards with its card-builder model; ours is plain Adaptive Card JSON.
+    if (request.kind === 'UNDO')
+      return {
+        statusCode: 200 as const,
+        type: 'application/vnd.microsoft.card.adaptive' as const,
+        value: card as never
+      };
+    await send({ type: 'message', attachments: [asAttachment(card)] });
+    return notice(reply.edit ? 'Saved. Undo is available on the confirmation card.' : 'See the planner reply.');
   }
   if (action.verb === 'feedback') {
     await platform.audit.append({

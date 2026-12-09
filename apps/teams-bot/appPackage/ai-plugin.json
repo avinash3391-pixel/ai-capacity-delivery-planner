@@ -3,7 +3,7 @@
   "schema_version": "v2.2",
   "name_for_human": "Capacity Planner",
   "namespace": "capacityplanner",
-  "description_for_human": "Delivery assessments, capacity, skills, scenarios and recovery options from the planning engine.",
+  "description_for_human": "Delivery assessments, capacity, skills, scenarios and recovery options from the planning engine, plus planner-only manager edits.",
   "functions": [
     {
       "name": "getAssessment",
@@ -11,9 +11,71 @@
     },
     {
       "name": "getCapacity",
-      "description": "Team capacity equation and skill-aware coverage for the planning window."
+      "description": "Team capacity equation and skill-aware coverage for the planning window.",
+      "capabilities": {
+        "response_semantics": {
+          "data_path": "$",
+          "properties": { "title": "$.equation" },
+          "static_template": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+              { "type": "TextBlock", "text": "Team capacity", "weight": "Bolder", "size": "Medium", "wrap": true },
+              {
+                "type": "FactSet",
+                "facts": [
+                  { "title": "Available for epic", "value": "${formatNumber(team.totals.availableForEpicHours, 1)} h" },
+                  { "title": "Remaining effort", "value": "${formatNumber(team.demandHours, 1)} h" },
+                  { "title": "Skill shortfall", "value": "${formatNumber(feasibility.shortfallHours, 1)} h" }
+                ]
+              },
+              { "type": "TextBlock", "text": "Member bandwidth", "weight": "Bolder", "spacing": "Medium", "wrap": true },
+              {
+                "type": "FactSet",
+                "facts": [
+                  {
+                    "$data": "${team.people}",
+                    "title": "${employeeName}",
+                    "value": "${formatNumber(availableForEpicHours, 1)} h available of ${formatNumber(netCapacityHours, 1)} h net"
+                  }
+                ]
+              },
+              { "type": "TextBlock", "text": "${equation}", "isSubtle": true, "size": "Small", "wrap": true }
+            ]
+          }
+        }
+      }
     },
     { "name": "findSkills", "description": "People with a skill, ranked by qualification and evidence, with reasons." },
+    {
+      "name": "listWorkItems",
+      "description": "List open Jira work, optionally filtered by workflow status, epic, fix version, bug, carry-over or assignment state.",
+      "capabilities": {
+        "response_semantics": {
+          "data_path": "$.items",
+          "properties": { "title": "$.title", "subtitle": "$.id", "url": "$.url" },
+          "static_template": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+              { "type": "TextBlock", "text": "${id} · ${title}", "weight": "Bolder", "wrap": true },
+              {
+                "type": "FactSet",
+                "facts": [
+                  { "title": "Status", "value": "${if(statusName, statusName, status)}" },
+                  { "title": "Assignee", "value": "${assignee}" },
+                  { "title": "Remaining", "value": "${formatNumber(remainingHours, 1)} h" },
+                  { "title": "Sprint", "value": "${if(sprintName, sprintName, '—')}" }
+                ]
+              }
+            ],
+            "actions": [{ "type": "Action.OpenUrl", "title": "Open in Jira", "url": "${url}", "$when": "${url != null}" }]
+          }
+        }
+      }
+    },
     {
       "name": "getRecommendations",
       "description": "Recovery options evaluated through the scenario engine, with effects and trade-offs."
@@ -22,7 +84,151 @@
       "name": "simulateScenario",
       "description": "What-if comparison of scenario operations (leave, deferral, added capacity) against the baseline."
     },
-    { "name": "getDataHealth", "description": "As-of date, refresh times and source health." }
+    { "name": "getDataHealth", "description": "As-of date, refresh times and source health." },
+    {
+      "name": "listTeamMembers",
+      "description": "Everyone the connected sources know, including people from other teams, with their id and whether they are in the planning team. Use it to resolve names before any membership or leave change.",
+      "capabilities": {
+        "response_semantics": {
+          "data_path": "$",
+          "properties": { "title": "$.name", "subtitle": "$.role" },
+          "static_template": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+              { "type": "TextBlock", "text": "${name}", "weight": "Bolder", "wrap": true },
+              {
+                "type": "FactSet",
+                "facts": [
+                  { "title": "Role", "value": "${role}" },
+                  { "title": "Source team", "value": "${sourceTeamId}" },
+                  { "title": "In plan", "value": "${if(inPlanningTeam, 'Yes', 'No')}" }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    { "name": "listManagerLeaveOverrides", "description": "Leave that managers recorded in the planner because it is not yet in Workday." },
+    { "name": "getManagerPlanningSettings", "description": "Planning dates, working pattern, target date and current sprint that managers set in the planner." },
+    {
+      "name": "saveManagerMembershipOverride",
+      "description": "Add (INCLUDE) or remove (EXCLUDE) a person from the planning team only. The source roster is unchanged.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Change the planning team",
+          "body": "This changes the planning team in the planner only. Workday and Jira are not changed. The change is audited and can be undone for 24 hours."
+        },
+        "response_semantics": {
+          "data_path": "$",
+          "properties": { "title": "$.summary" },
+          "static_template": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+              { "type": "TextBlock", "text": "Saved: ${summary}", "weight": "Bolder", "wrap": true },
+              { "type": "TextBlock", "text": "Planner-only change. Ask me to undo it within 24 hours.", "isSubtle": true, "size": "Small", "wrap": true }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "revokeManagerMembershipOverride",
+      "description": "Revert a manager planning-team change so the source roster applies again.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Revert a planning-team change",
+          "body": "The source roster applies again for this person. This affects the planner only and can be undone for 24 hours."
+        }
+      }
+    },
+    {
+      "name": "saveManagerLeaveOverride",
+      "description": "Record or update leave for a planning-team member that is not yet in Workday. Dates are YYYY-MM-DD; reason is required.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Record leave in the planner",
+          "body": "This saves manager-reported leave in the planner only. Workday is not changed. The change is audited and can be undone for 24 hours."
+        },
+        "response_semantics": {
+          "data_path": "$",
+          "properties": { "title": "$.summary" },
+          "static_template": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+              { "type": "TextBlock", "text": "Saved: ${summary}", "weight": "Bolder", "wrap": true },
+              { "type": "TextBlock", "text": "Planner-only change. Ask me to undo it within 24 hours.", "isSubtle": true, "size": "Small", "wrap": true }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "revokeManagerLeaveOverride",
+      "description": "Cancel leave that a manager recorded in the planner.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Cancel manager-reported leave",
+          "body": "This removes the leave from the planner only. Workday is not changed. It can be undone for 24 hours."
+        }
+      }
+    },
+    {
+      "name": "saveManagerPlanningSettings",
+      "description": "Set planning start/end dates, hours per workday, workdays per week, a target date with its work item, or the current sprint. Reason is required.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Update planning inputs",
+          "body": "This changes the planning inputs the planner uses. Jira and Workday are not changed. The change is audited and can be undone for 24 hours."
+        },
+        "response_semantics": {
+          "data_path": "$",
+          "properties": { "title": "$.summary" },
+          "static_template": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+              { "type": "TextBlock", "text": "Saved: ${summary}", "weight": "Bolder", "wrap": true },
+              { "type": "TextBlock", "text": "Planner-only change. Ask me to undo it within 24 hours.", "isSubtle": true, "size": "Small", "wrap": true }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "revokeManagerPlanningSettings",
+      "description": "Revert manager planning inputs so connector and configured values apply again.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Revert planning inputs",
+          "body": "Connector and configured planning values apply again. This can be undone for 24 hours."
+        }
+      }
+    },
+    {
+      "name": "undoManagerEdit",
+      "description": "Undo a manager change within 24 hours using the undoToken returned by the change.",
+      "capabilities": {
+        "confirmation": {
+          "type": "AdaptiveCard",
+          "title": "Undo the change",
+          "body": "This restores the planner values from before the change, unless the record has changed since."
+        }
+      }
+    }
   ],
   "runtimes": [
     {
@@ -33,9 +239,20 @@
         "getAssessment",
         "getCapacity",
         "findSkills",
+        "listWorkItems",
         "getRecommendations",
         "simulateScenario",
-        "getDataHealth"
+        "getDataHealth",
+        "listTeamMembers",
+        "listManagerLeaveOverrides",
+        "getManagerPlanningSettings",
+        "saveManagerMembershipOverride",
+        "revokeManagerMembershipOverride",
+        "saveManagerLeaveOverride",
+        "revokeManagerLeaveOverride",
+        "saveManagerPlanningSettings",
+        "revokeManagerPlanningSettings",
+        "undoManagerEdit"
       ]
     }
   ]

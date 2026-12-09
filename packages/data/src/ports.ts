@@ -1,4 +1,5 @@
 import type { PlanningDataset } from '@planner/domain';
+import type { RelayStore } from './relay-store.js';
 
 export const plannerTopics = [
   'source.changed',
@@ -52,6 +53,85 @@ export interface DatasetStore {
     source: string
   ): Promise<{ snapshot: StoredDataset; created: boolean }>;
   latestDataset(teamId: string): Promise<StoredDataset | undefined>;
+}
+
+export interface ManagerLeaveInput {
+  id?: string;
+  employeeId: string;
+  startDate: string;
+  endDate: string;
+  hoursPerDay?: number;
+  reason: string;
+}
+
+export interface ManagerLeaveOverride extends ManagerLeaveInput {
+  id: string;
+  teamId: string;
+  actor: string;
+  revision: number;
+  active: boolean;
+  reconciled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManagerLeaveStore {
+  list(teamId: string, employeeId?: string): Promise<ManagerLeaveOverride[]>;
+  save(teamId: string, actor: string, input: ManagerLeaveInput): Promise<ManagerLeaveOverride>;
+  revoke(teamId: string, id: string, actor: string): Promise<ManagerLeaveOverride | undefined>;
+  reconcile(teamId: string, id: string, actor: string): Promise<ManagerLeaveOverride | undefined>;
+}
+
+export interface ManagerMembershipInput {
+  id?: string;
+  employeeId: string;
+  action: 'INCLUDE' | 'EXCLUDE';
+  reason: string;
+}
+
+export interface ManagerMembershipOverride extends ManagerMembershipInput {
+  id: string;
+  teamId: string;
+  actor: string;
+  revision: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManagerMembershipStore {
+  list(teamId: string, employeeId?: string): Promise<ManagerMembershipOverride[]>;
+  save(teamId: string, actor: string, input: ManagerMembershipInput): Promise<ManagerMembershipOverride>;
+  revoke(teamId: string, id: string, actor: string): Promise<ManagerMembershipOverride | undefined>;
+}
+
+export interface ManagerPlanningSettingsInput {
+  planningStartDate?: string;
+  planningEndDate?: string;
+  hoursPerWorkday?: number;
+  workdaysPerWeek?: number;
+  targetWorkItemId?: string;
+  targetDate?: string;
+  currentSprintName?: string;
+  reason: string;
+}
+
+export interface ManagerPlanningSettings extends ManagerPlanningSettingsInput {
+  id: string;
+  teamId: string;
+  actor: string;
+  revision: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManagerPlanningSettingsStore {
+  get(teamId: string): Promise<ManagerPlanningSettings | undefined>;
+  save(teamId: string, actor: string, input: ManagerPlanningSettingsInput): Promise<ManagerPlanningSettings>;
+  /** Sets exactly these values (omitted values are cleared) and re-activates the settings. */
+  replace(teamId: string, actor: string, input: ManagerPlanningSettingsInput): Promise<ManagerPlanningSettings>;
+  revoke(teamId: string, actor: string): Promise<ManagerPlanningSettings | undefined>;
 }
 
 export interface AuditEventInput {
@@ -164,6 +244,9 @@ export interface BlobStore {
 export interface DataPlatform {
   kind: 'memory' | 'azure';
   datasets: DatasetStore;
+  managerLeaves: ManagerLeaveStore;
+  managerMembership: ManagerMembershipStore;
+  managerPlanning: ManagerPlanningSettingsStore;
   audit: AuditLog;
   learning: LearningStore;
   outbox: Outbox;
@@ -172,5 +255,6 @@ export interface DataPlatform {
   idempotency: IdempotencyStore;
   rateLimiter: RateLimiter;
   blobs: BlobStore;
+  relay: RelayStore;
   close(): Promise<void>;
 }

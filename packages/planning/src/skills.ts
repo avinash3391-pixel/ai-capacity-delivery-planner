@@ -76,7 +76,7 @@ const sourceLabel: Record<SkillSource, string> = {
   PROJECT_HISTORY: 'project history',
   JIRA_HISTORY: 'Jira history',
   SELF_DECLARED: 'self-declared',
-  SIMULATED: 'scenario assumption'
+  SIMULATED: 'simulated, not validated'
 };
 
 /** Evidence older than three years is downgraded one level because skills decay without use. */

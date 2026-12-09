@@ -56,10 +56,14 @@ export function defaultTokenSource(): TokenSource {
   return async () => undefined;
 }
 
+/** Entra (or Teams SSO) supplies identity in production; local development identifies the caller with dev headers. */
+export const usesEntra = inTeams || Boolean(env.VITE_ENTRA_CLIENT_ID && env.VITE_API_SCOPE);
+
 export function createApiClient(
   baseUrl = env.VITE_API_URL ?? '',
   token: TokenSource = defaultTokenSource(),
-  fetchImpl: typeof fetch = (...args) => fetch(...args)
+  fetchImpl: typeof fetch = (...args) => fetch(...args),
+  extraHeaders: () => Record<string, string> = () => ({})
 ): ApiClient {
   async function call(path: string, init: RequestInit = {}): Promise<Response> {
     const bearer = await token();
@@ -67,6 +71,7 @@ export function createApiClient(
       ...init,
       headers: {
         'content-type': 'application/json',
+        ...extraHeaders(),
         ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
         ...(init.headers as Record<string, string>)
       }

@@ -11,15 +11,21 @@ import {
 } from '@langchain/langgraph';
 import { z } from 'zod';
 import type { PlanningDatasetProvider } from '@planner/connectors';
-import type { AuditLog, RateLimiter } from '@planner/data';
-import { scenarioOperationSchema, type PlanningDataset, type ScenarioOperationInput } from '@planner/domain';
+import type { AuditLog, ManagerEditService, RateLimiter } from '@planner/data';
+import {
+  scenarioOperationSchema,
+  type ManagerAction,
+  type PlanningDataset,
+  type ScenarioOperationInput
+} from '@planner/domain';
 import { resolveSkillMention, todayIso } from '@planner/planning';
+import { runManagerEdit, type LastEdit } from './editing.js';
 import { validateGroundedResponse } from './grounding-gate.js';
 import { checkOutputPolicy, HeuristicPromptShield, Pseudonymizer, type PromptShield } from './guardrails.js';
 import { detectIntent, extractRequestedDate, routeConfidence, type AgentIntent } from './intent.js';
 import type { ModelSet } from './llm.js';
-import { helpText, parseScenario, runSpecialists, type SpecialistOutput } from './specialists.js';
-import type { KnowledgeSearch, Principal, ToolContext, ToolRegistry, WriteBack } from './tools.js';
+import { helpText, parseScenario, runSpecialists, type EditingOptions, type SpecialistOutput } from './specialists.js';
+import { canUse, type KnowledgeSearch, type Principal, type ToolContext, type ToolRegistry, type WriteBack } from './tools.js';
 
 export interface PlannerGraphDependencies {
   datasets: PlanningDatasetProvider;
@@ -28,6 +34,8 @@ export interface PlannerGraphDependencies {
   models?: ModelSet;
   shield?: PromptShield;
   checkpointer?: BaseCheckpointSaver;
+  /** Planner-only manager edits from chat; without it chat explains that editing is unavailable. */
+  managerEdits?: ManagerEditService;
   writeBackEnabled?: boolean;
   audit?: AuditLog;
   rateLimiter?: RateLimiter;
@@ -51,9 +59,12 @@ export interface ApprovalDecision {
 
 const PlannerState = Annotation.Root({
   question: Annotation<string>,
+  /** A fully specified edit submitted from an answer's form or button (set per invocation). */
+  requestedAction: Annotation<ManagerAction | null>,
+  lastEdit: Annotation<LastEdit | null>,
   intent: Annotation<AgentIntent | undefined>,
   lastIntent: Annotation<AgentIntent | undefined>,
-  routedBy: Annotation<'RULES' | 'FOLLOW_UP' | 'MODEL' | undefined>,
+  routedBy: Annotation<'RULES' | 'FOLLOW_UP' | 'MODEL' | 'ACTION' | undefined>,
   scenarioOperations: Annotation<ScenarioOperationInput[] | null>,
   output: Annotation<SpecialistOutput | null>,
   candidate: Annotation<string | null>,
@@ -83,15 +94,18 @@ const supervisorSchema = z.object({
   ]),
   targetDate: z.iso.date().optional(),
   skill: z.string().max(80).optional(),
-  filter: z.enum(['ALL', 'BUGS', 'CARRY_OVER', 'UNASSIGNED']).optional(),
+  filter: z.enum(['ALL', 'OPEN', 'BUGS', 'CARRY_OVER', 'UNASSIGNED']).optional(),
+  epicId: z.string().max(80).optional(),
+  version: z.string().max(120).optional(),
+  statusName: z.string().max(120).optional(),
   weeks: z.number().int().min(1).max(26).optional(),
   title: z.string().max(200).optional(),
   clarification: z.string().max(300).optional()
 });
 
 const SUPERVISOR_PROMPT = `You route questions from engineering managers to a deterministic planning engine.
-Return only JSON: {"intent": <one of DELIVERY_PLAN, DELIVERY_FORECAST, CAPACITY, TEAM_ROSTER, SKILL_SEARCH, RECOMMENDATIONS, SCENARIO, ESTIMATE, WORK_OVERVIEW, SPRINT_BANDWIDTH, LEAVE_QUERY, KNOWLEDGE, DATA_HEALTH, CLARIFY>, "targetDate"?: "YYYY-MM-DD", "skill"?: string, "filter"?: "ALL"|"BUGS"|"CARRY_OVER"|"UNASSIGNED", "weeks"?: number, "title"?: string, "clarification"?: string}.
-Use CLARIFY with a one-sentence question when the request is ambiguous. Never answer the question yourself and never invent dates.`;
+Return only JSON: {"intent": <one of DELIVERY_PLAN, DELIVERY_FORECAST, CAPACITY, TEAM_ROSTER, SKILL_SEARCH, RECOMMENDATIONS, SCENARIO, ESTIMATE, WORK_OVERVIEW, SPRINT_BANDWIDTH, LEAVE_QUERY, KNOWLEDGE, DATA_HEALTH, CLARIFY>, "targetDate"?: "YYYY-MM-DD", "skill"?: string, "filter"?: "ALL"|"OPEN"|"BUGS"|"CARRY_OVER"|"UNASSIGNED", "epicId"?: "ABC-123", "version"?: string, "statusName"?: string, "weeks"?: number, "title"?: string, "clarification"?: string}.
+For Jira-list requests, preserve explicit epic keys, versions and workflow statuses. Use CLARIFY with a one-sentence question when the request is ambiguous. Never answer the question yourself and never invent dates.`;
 
 const COMPOSER_PROMPT = `You make a planning answer easier for engineering managers to read.
 Rules: keep the first line exactly as written; keep every date, number, hour value, identifier and Person-N placeholder exactly as written; do not add facts, numbers, probabilities, guarantees or rankings of people; do not remove risks, assumptions or data-status lines; use short sentences and bullets.
@@ -114,7 +128,13 @@ function toIntent(parsed: z.infer<typeof supervisorSchema>, question: string): A
     case 'SKILL_SEARCH':
       return { type: 'SKILL_SEARCH', skill: parsed.skill ?? '' };
     case 'WORK_OVERVIEW':
-      return { type: 'WORK_OVERVIEW', filter: parsed.filter ?? 'ALL' };
+      return {
+        type: 'WORK_OVERVIEW',
+        filter: parsed.filter ?? 'ALL',
+        epicId: parsed.epicId,
+        version: parsed.version,
+        statusName: parsed.statusName
+      };
     case 'LEAVE_QUERY':
       return { type: 'LEAVE_QUERY', weeks: parsed.weeks ?? 2 };
     case 'SCENARIO':
@@ -164,6 +184,16 @@ export function createPlannerGraph(deps: PlannerGraphDependencies) {
   }
 
   async function route(state: State): Promise<Partial<State>> {
+    if (state.requestedAction)
+      return {
+        intent: { type: 'MANAGER_EDIT', request: { action: 'APPLY' } },
+        routedBy: 'ACTION',
+        usedModel: false,
+        scenarioOperations: null,
+        output: null,
+        candidate: null,
+        response: null
+      };
     const dataset = await deps.datasets.getDataset();
     const reference = referenceDate(dataset);
     let intent = detectIntent(state.question, reference);
@@ -255,19 +285,41 @@ export function createPlannerGraph(deps: PlannerGraphDependencies) {
     const intent = state.intent ?? { type: 'HELP' as const };
     if (intent.type === 'HELP')
       return { output: { specialist: 'supervisor', canonical: helpText(), tools: [], rewritable: false } };
-    if (intent.type === 'WRITE_ACTION') return {};
+    if (intent.type === 'WRITE_ACTION' || intent.type === 'MANAGER_EDIT') return {};
     const dataset = await deps.datasets.getDataset();
+    const principal = principalOf(config);
+    const editing: EditingOptions | undefined =
+      deps.managerEdits && canUse(principal, 'team:write') && (intent.type === 'TEAM_ROSTER' || intent.type === 'LEAVE_QUERY')
+        ? { directory: intent.type === 'TEAM_ROSTER' ? await deps.managerEdits.directory(dataset) : dataset.employees }
+        : undefined;
     const output = await runSpecialists(
       intent,
       state.question,
       deps.registry,
-      toolContext(dataset, principalOf(config)),
+      toolContext(dataset, principal),
       {
         scenarioOperations: state.scenarioOperations ?? undefined,
-        referenceDate: referenceDate(dataset)
+        referenceDate: referenceDate(dataset),
+        editing
       }
     );
     return { output };
+  }
+
+  async function manage(state: State, config: LangGraphRunnableConfig): Promise<Partial<State>> {
+    if (state.intent?.type !== 'MANAGER_EDIT') return {};
+    const outcome = await runManagerEdit(
+      {
+        datasets: deps.datasets,
+        edits: deps.managerEdits,
+        epicId: deps.epicId,
+        principal: principalOf(config),
+        lastEdit: state.lastEdit
+      },
+      state.intent.request,
+      state.requestedAction
+    );
+    return { output: outcome.output, ...(outcome.lastEdit !== undefined ? { lastEdit: outcome.lastEdit } : {}) };
   }
 
   async function approval(state: State, config: LangGraphRunnableConfig): Promise<Partial<State>> {
@@ -377,16 +429,20 @@ export function createPlannerGraph(deps: PlannerGraphDependencies) {
     .addNode('route', route)
     .addNode('act', act)
     .addNode('approval', approval)
+    .addNode('manage', manage)
     .addNode('compose', compose)
     .addNode('validate', validate)
     .addEdge(START, 'guard')
     .addConditionalEdges('guard', (state) => (state.blocked ? END : 'route'), ['route', END])
     .addEdge('route', 'act')
-    .addConditionalEdges('act', (state) => (state.intent?.type === 'WRITE_ACTION' ? 'approval' : 'compose'), [
-      'approval',
-      'compose'
-    ])
+    .addConditionalEdges(
+      'act',
+      (state) =>
+        state.intent?.type === 'WRITE_ACTION' ? 'approval' : state.intent?.type === 'MANAGER_EDIT' ? 'manage' : 'compose',
+      ['approval', 'manage', 'compose']
+    )
     .addEdge('approval', 'compose')
+    .addEdge('manage', 'compose')
     .addEdge('compose', 'validate')
     .addEdge('validate', END)
     .compile({ checkpointer: deps.checkpointer ?? new MemorySaver() });

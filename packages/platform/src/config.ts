@@ -23,7 +23,7 @@ export const environmentSchema = z
     TEAMS_SKIP_AUTH: flag(false),
     LOG_LEVEL: lowerEnum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
-    DATA_SOURCE: lowerEnum(['mock', 'real']).default('mock'),
+    DATA_SOURCE: lowerEnum(['mock', 'real', 'hybrid']).default('mock'),
     MOCK_SCENARIO: text.default('baseline'),
     DATA_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().default(300),
 
@@ -119,6 +119,8 @@ export const environmentSchema = z
     API_AUTH_MODE: lowerEnum(['entra', 'dev']).default('dev'),
     ENTRA_TENANT_ID: text.optional(),
     ENTRA_API_AUDIENCE: text.optional(),
+    /** JSON map of Entra group IDs to Relay team IDs for least-privilege multi-team access. */
+    ENTRA_GROUP_TEAM_MAP: text.optional(),
     API_ALLOWED_ORIGINS: text.optional(),
     API_PUBLIC_URL: z.url().optional(),
     MCP_PORT: z.coerce.number().int().min(1).max(65_535).default(8091),
@@ -158,6 +160,12 @@ export const environmentSchema = z
       );
       if (env.AHA_ENABLED) requireKeys(['AHA_BASE_URL', 'AHA_API_TOKEN'], 'AHA_ENABLED=true');
     }
+    if (env.DATA_SOURCE === 'hybrid') {
+      requireKeys(
+        ['PLANNING_TEAM_ID', 'PLANNING_TEAM_NAME', 'PLANNING_EPIC_ID', 'JIRA_BASE_URL', 'JIRA_API_TOKEN'],
+        'DATA_SOURCE=hybrid'
+      );
+    }
     if (env.FEATURE_FORECAST_SERVICE) requireKeys(['FORECAST_SERVICE_URL'], 'FEATURE_FORECAST_SERVICE=true');
     if (env.DATA_STORE === 'postgres') requireKeys(['DATABASE_URL'], 'DATA_STORE=postgres');
     if (env.API_AUTH_MODE === 'entra') requireKeys(['ENTRA_TENANT_ID', 'ENTRA_API_AUDIENCE'], 'API_AUTH_MODE=entra');
@@ -189,6 +197,25 @@ export const environmentSchema = z
           code: 'custom',
           path: ['TEAMS_ROLE_ASSIGNMENTS'],
           message: 'TEAMS_ROLE_ASSIGNMENTS must be a JSON object.'
+        });
+      }
+    }
+    if (env.ENTRA_GROUP_TEAM_MAP) {
+      try {
+        const map = JSON.parse(env.ENTRA_GROUP_TEAM_MAP);
+        if (
+          !map ||
+          Array.isArray(map) ||
+          typeof map !== 'object' ||
+          Object.values(map).some((teams) => !Array.isArray(teams))
+        ) {
+          throw new Error('invalid team map');
+        }
+      } catch {
+        context.addIssue({
+          code: 'custom',
+          path: ['ENTRA_GROUP_TEAM_MAP'],
+          message: 'ENTRA_GROUP_TEAM_MAP must map Entra group IDs to arrays of team IDs.'
         });
       }
     }
@@ -258,7 +285,7 @@ export interface AppConfig {
   port: number;
   teamsSkipAuth: boolean;
   logLevel: EnvironmentSettings['LOG_LEVEL'];
-  data: { source: 'mock' | 'real'; mockScenario: string; cacheTtlSeconds: number };
+  data: { source: 'mock' | 'real' | 'hybrid'; mockScenario: string; cacheTtlSeconds: number };
   planning: { teamId?: string; teamName?: string; epicId?: string; window?: PlanningWindowConfig };
   http: { userAgent: string; timeoutMs: number };
   jira?: JiraConfig;
@@ -283,7 +310,7 @@ export interface AppConfig {
     authMode: 'entra' | 'dev';
     /** Per-user request limit; raise only for load-test environments. */
     requestsPerMinute: number;
-    entra?: { tenantId: string; audience: string };
+    entra?: { tenantId: string; audience: string; groupTeamMap: Record<string, string[]> };
     allowedOrigins: string[];
     publicUrl?: string;
     mcpPort: number;
@@ -475,7 +502,13 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
       authMode: env.API_AUTH_MODE,
       entra:
         env.ENTRA_TENANT_ID && env.ENTRA_API_AUDIENCE
-          ? { tenantId: env.ENTRA_TENANT_ID, audience: env.ENTRA_API_AUDIENCE }
+          ? {
+              tenantId: env.ENTRA_TENANT_ID,
+              audience: env.ENTRA_API_AUDIENCE,
+              groupTeamMap: env.ENTRA_GROUP_TEAM_MAP
+                ? (JSON.parse(env.ENTRA_GROUP_TEAM_MAP) as Record<string, string[]>)
+                : {}
+            }
           : undefined,
       allowedOrigins: (env.API_ALLOWED_ORIGINS ?? '')
         .split(',')

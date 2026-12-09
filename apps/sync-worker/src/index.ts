@@ -1,6 +1,14 @@
 import '@planner/platform/load-env';
 import { createPlanningDatasetProvider, defaultEpicId } from '@planner/connectors';
-import { createDataPlatform, dispatchOutbox, exportAuditDay, workerSubscriptions } from '@planner/data';
+import {
+  createDataPlatform,
+  dispatchOutbox,
+  exportAuditDay,
+  ManagerLeaveDatasetProvider,
+  ManagerPlanningDatasetProvider,
+  ManagerRosterDatasetProvider,
+  workerSubscriptions
+} from '@planner/data';
 import { createKnowledgeRuntime } from '@planner/knowledge';
 import { loadConfig, log } from '@planner/platform';
 import { createWebhookServer } from './webhooks.js';
@@ -9,14 +17,25 @@ import { createSyncWorker } from './worker.js';
 const config = loadConfig();
 const platform = await createDataPlatform(config);
 const teamId = config.planning.teamId ?? 'phoenix';
-const live = createPlanningDatasetProvider();
+const live = new ManagerPlanningDatasetProvider(
+  new ManagerLeaveDatasetProvider(
+    new ManagerRosterDatasetProvider(createPlanningDatasetProvider(), platform.managerMembership),
+    platform.managerLeaves
+  ),
+  platform.managerPlanning
+);
 const knowledge = config.flags.knowledge ? createKnowledgeRuntime(config, { datasets: live, teamId }) : undefined;
 const worker = createSyncWorker({
   platform,
   live,
   teamId,
   epicId: defaultEpicId(config),
-  source: config.data.source === 'real' ? 'JIRA+WORKDAY' : 'MOCK',
+  source:
+    config.data.source === 'real'
+      ? 'JIRA+WORKDAY'
+      : config.data.source === 'hybrid'
+        ? 'JIRA+MOCK-CAPACITY'
+        : 'MOCK',
   proactive: config.flags.proactiveAlerts,
   ingestKnowledge: knowledge ? () => knowledge.ingest() : undefined
 });

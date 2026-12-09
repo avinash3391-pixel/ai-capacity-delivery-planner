@@ -13,3 +13,7 @@ export function principalForTeamsUser(aadObjectId: string | undefined, config: T
   const crossTeam = roles.some((role) => role === 'ADMIN' || role === 'PROGRAM');
   return { userId, roles, teamIds: crossTeam ? ['*'] : [config.teamId] };
 }
+
+export function relayAssistantScope(principal: Principal): 'program' | 'team' {
+  return principal.roles.some((role) => role === 'ADMIN' || role === 'PROGRAM') ? 'program' : 'team';
+}

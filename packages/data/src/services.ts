@@ -1,7 +1,17 @@
 import type { PlanningDatasetProvider } from '@planner/connectors';
 import type { DeliveryPlan, PlanningDataset } from '@planner/domain';
 import { buildDeliveryPlan, type DeliveryPlanOptions } from '@planner/planning';
-import type { AuditLog, BlobStore, Cache, DatasetStore, MessageBus, Outbox } from './ports.js';
+import type {
+  AuditLog,
+  BlobStore,
+  Cache,
+  DatasetStore,
+  ManagerLeaveStore,
+  ManagerMembershipStore,
+  ManagerPlanningSettingsStore,
+  MessageBus,
+  Outbox
+} from './ports.js';
 import { planCacheKey } from './snapshots.js';
 
 export const AUDIT_EXPORT_CONTAINER = 'audit-export';
@@ -61,6 +71,132 @@ export async function dispatchOutbox(outbox: Outbox, bus: MessageBus, limit = 50
     }
   }
   return { dispatched, failed };
+}
+
+/** Overlays manager-owned leave onto connector data without writing to the source system. */
+export class ManagerLeaveDatasetProvider implements PlanningDatasetProvider {
+  constructor(
+    private readonly source: PlanningDatasetProvider,
+    private readonly managerLeaves: ManagerLeaveStore,
+    private readonly reconciler = 'planner-reconciliation'
+  ) {}
+
+  async listAvailableEmployees() {
+    return this.source.listAvailableEmployees
+      ? this.source.listAvailableEmployees()
+      : (await this.source.getDataset()).employees;
+  }
+
+  async getDataset(): Promise<PlanningDataset> {
+    const dataset = await this.source.getDataset();
+    const overrides = await this.managerLeaves.list(dataset.teamId);
+    const reconciled = new Set<string>();
+    const employees = dataset.employees.map((employee) => {
+      const employeeOverrides = overrides.filter((override) => override.employeeId === employee.id && !override.reconciled);
+      const leavePeriods = [...(employee.leavePeriods ?? [])];
+      for (const override of employeeOverrides) {
+        const alreadyReported = leavePeriods.some(
+          (period) =>
+            period.kind === 'APPROVED' &&
+            period.startDate <= override.startDate &&
+            period.endDate >= override.endDate
+        );
+        if (alreadyReported) {
+          reconciled.add(override.id);
+          continue;
+        }
+        leavePeriods.push({
+          id: override.id,
+          startDate: override.startDate,
+          endDate: override.endDate,
+          kind: 'MANAGER',
+          hoursPerDay: override.hoursPerDay,
+          reason: override.reason,
+          source: { system: 'CONFIG', recordId: override.id, kind: 'CONFIGURED' }
+        });
+      }
+      return { ...employee, leavePeriods };
+    });
+    for (const id of reconciled) await this.managerLeaves.reconcile(dataset.teamId, id, this.reconciler);
+    return { ...dataset, employees };
+  }
+}
+
+/** Applies editable manager planning dates and working assumptions to the effective dataset. */
+export class ManagerPlanningDatasetProvider implements PlanningDatasetProvider {
+  constructor(
+    private readonly source: PlanningDatasetProvider,
+    private readonly managerPlanning: ManagerPlanningSettingsStore
+  ) {}
+
+  async listAvailableEmployees() {
+    return this.source.listAvailableEmployees
+      ? this.source.listAvailableEmployees()
+      : (await this.source.getDataset()).employees;
+  }
+
+  async getDataset(): Promise<PlanningDataset> {
+    const dataset = await this.source.getDataset();
+    const settings = await this.managerPlanning.get(dataset.teamId);
+    if (!settings) return dataset;
+    const current = dataset.planningWindow;
+    const startDate = settings.planningStartDate ?? current?.startDate;
+    const endDate = settings.planningEndDate ?? current?.endDate;
+    const hoursPerWorkday = settings.hoursPerWorkday ?? current?.hoursPerWorkday;
+    const workdaysPerWeek = settings.workdaysPerWeek ?? current?.workdaysPerWeek;
+    const planningWindow =
+      startDate && endDate && hoursPerWorkday && workdaysPerWeek && startDate <= endDate
+        ? {
+            startDate,
+            endDate,
+            hoursPerWorkday,
+            workdaysPerWeek,
+            capacityGranularity: current?.capacityGranularity ?? ('DAILY' as const)
+          }
+        : dataset.planningWindow;
+    const workItems = settings.targetWorkItemId && settings.targetDate
+      ? dataset.workItems.map((item) =>
+          item.id === settings.targetWorkItemId ? { ...item, targetDate: settings.targetDate as string } : item
+        )
+      : dataset.workItems;
+    return {
+      ...dataset,
+      planningWindow,
+      workItems,
+      currentSprintName: settings.currentSprintName ?? dataset.currentSprintName
+    };
+  }
+}
+
+/** Applies manager include/exclude decisions to the connector-derived team roster. */
+export class ManagerRosterDatasetProvider implements PlanningDatasetProvider {
+  constructor(
+    private readonly source: PlanningDatasetProvider,
+    private readonly managerMembership: ManagerMembershipStore
+  ) {}
+
+  async listAvailableEmployees() {
+    const employees = this.source.listAvailableEmployees
+      ? await this.source.listAvailableEmployees()
+      : (await this.source.getDataset()).employees;
+    return [...new Map(employees.map((employee) => [employee.id, employee])).values()];
+  }
+
+  async getDataset(): Promise<PlanningDataset> {
+    const dataset = await this.source.getDataset();
+    const overrides = await this.managerMembership.list(dataset.teamId);
+    if (!overrides.length) return dataset;
+    const available = new Map((await this.listAvailableEmployees()).map((employee) => [employee.id, employee]));
+    const employees = new Map(dataset.employees.map((employee) => [employee.id, employee]));
+    for (const override of overrides) {
+      if (override.action === 'EXCLUDE') employees.delete(override.employeeId);
+      else {
+        const candidate = available.get(override.employeeId);
+        if (candidate) employees.set(candidate.id, { ...candidate, teamId: dataset.teamId });
+      }
+    }
+    return { ...dataset, employees: [...employees.values()] };
+  }
 }
 
 /** Serves the latest stored snapshot; the sync worker keeps it current. */

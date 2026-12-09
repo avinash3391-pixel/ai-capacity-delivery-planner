@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MockPlanningDatasetProvider } from '@planner/connectors';
 import { mockPlanningDataset } from '@planner/fixtures';
 import { loadConfig } from '@planner/platform';
+import { calculateTeamCapacity } from '@planner/planning';
 import {
   AUDIT_EXPORT_CONTAINER,
   createDataPlatform,
@@ -9,6 +10,8 @@ import {
   datasetHash,
   dispatchOutbox,
   exportAuditDay,
+  ManagerLeaveDatasetProvider,
+  ManagerRosterDatasetProvider,
   MemoryCache,
   MemoryIdempotencyStore,
   MemoryOutbox,
@@ -34,7 +37,91 @@ describe('snapshot hashing', () => {
   });
 });
 
+describe('manager planning stores', () => {
+  it('creates and revokes editable planning settings', async () => {
+    const platform = createMemoryDataPlatform();
+    await platform.managerPlanning.save('phoenix', 'manager-1', {
+      planningStartDate: '2026-11-23',
+      planningEndDate: '2026-12-06',
+      hoursPerWorkday: 7,
+      workdaysPerWeek: 5,
+      reason: 'Adjusted sprint plan'
+    });
+    expect(await platform.managerPlanning.get('phoenix')).toMatchObject({ revision: 1, hoursPerWorkday: 7 });
+    await platform.managerPlanning.revoke('phoenix', 'manager-1');
+    expect(await platform.managerPlanning.get('phoenix')).toBeUndefined();
+  });
+
+  it('creates, updates, reconciles and revokes team-scoped overrides', async () => {
+    const platform = createMemoryDataPlatform();
+    const created = await platform.managerLeaves.save('phoenix', 'manager-1', {
+      employeeId: 'resource-b',
+      startDate: '2026-12-01',
+      endDate: '2026-12-05',
+      hoursPerDay: 8,
+      reason: 'Reported verbally to manager'
+    });
+    const updated = await platform.managerLeaves.save('phoenix', 'manager-1', {
+      ...created,
+      endDate: '2026-12-04'
+    });
+
+    expect(updated).toMatchObject({ id: created.id, revision: 2, endDate: '2026-12-04', active: true });
+    await platform.managerLeaves.reconcile('phoenix', created.id, 'sync-worker');
+    expect(await platform.managerLeaves.list('phoenix', 'resource-b')).toEqual([
+      expect.objectContaining({ reconciled: true, revision: 3 })
+    ]);
+    await platform.managerLeaves.revoke('phoenix', created.id, 'manager-1');
+    expect(await platform.managerLeaves.list('phoenix')).toEqual([]);
+    expect(await platform.managerLeaves.list('other')).toEqual([]);
+  });
+});
+
 describe('store-backed providers', () => {
+  it('applies manager leave to the effective dataset and capacity', async () => {
+    const platform = createMemoryDataPlatform();
+    await platform.managerLeaves.save('phoenix', 'manager-1', {
+      employeeId: 'resource-b',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      hoursPerDay: 8,
+      reason: 'Reported verbally to manager'
+    });
+    const provider = new ManagerLeaveDatasetProvider(
+      new MockPlanningDatasetProvider(),
+      platform.managerLeaves
+    );
+    const baseline = calculateTeamCapacity(mockPlanningDataset);
+    const effective = await provider.getDataset();
+    const employee = effective.employees.find((entry) => entry.id === 'resource-b');
+
+    expect(employee?.leavePeriods).toContainEqual(
+      expect.objectContaining({ kind: 'MANAGER', reason: 'Reported verbally to manager' })
+    );
+    expect(calculateTeamCapacity(effective).totals.netCapacityHours).toBeLessThan(
+      baseline.totals.netCapacityHours
+    );
+  });
+
+  it('includes and excludes connector-known members without changing the source', async () => {
+    const platform = createMemoryDataPlatform();
+    const source = new MockPlanningDatasetProvider();
+    await platform.managerMembership.save('phoenix', 'manager-1', {
+      employeeId: 'resource-b',
+      action: 'EXCLUDE',
+      reason: 'Temporarily allocated elsewhere'
+    });
+    const provider = new ManagerRosterDatasetProvider(source, platform.managerMembership);
+    const excluded = await provider.getDataset();
+    expect(excluded.employees.some((employee) => employee.id === 'resource-b')).toBe(false);
+
+    const override = await platform.managerMembership.list('phoenix', 'resource-b');
+    await platform.managerMembership.revoke('phoenix', override[0].id, 'manager-1');
+    const restored = await provider.getDataset();
+    expect(restored.employees.some((employee) => employee.id === 'resource-b')).toBe(true);
+    expect((await source.getDataset()).employees.some((employee) => employee.id === 'resource-b')).toBe(true);
+  });
+
   it('stores each distinct dataset once and announces it through the outbox', async () => {
     const platform = createMemoryDataPlatform();
     const syncing = new SyncingDatasetProvider(
