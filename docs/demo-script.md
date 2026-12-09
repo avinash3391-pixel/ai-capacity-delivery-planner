@@ -191,7 +191,8 @@ cd apps\web; node ..\..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 51
    - **Team Phoenix** → Sprint 43 shows **288h remaining capacity, 120h scheduled, 168h unreserved, Delivery health: Feasible**, and `AHA-101` is **Not planned**.
    - No leave is recorded on Priya or Arjun, and no loans are active.
 5. **Quick reset points:**
-   - Full reset before a second rehearsal: restart the API terminal (in-memory store re-seeds cleanly in seconds).
+   - **1-click full reset between groups:** open **Settings → Reset demo data → Confirm reset** (enabled only in local `mock` + `memory` + `dev` sandbox mode). This restores all five teams, drafts, leave, approvals, and loans to the clean baseline without restarting the server.
+   - Alternative full reset: restart the API terminal (in-memory store re-seeds cleanly in seconds).
    - Undo only applied leave: open **My team → People & availability** and click **Remove** next to the leave entry.
    - Never display `.env`, API tokens, or real employee data.
 

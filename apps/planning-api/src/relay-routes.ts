@@ -294,6 +294,15 @@ export function relayRoutes(relay: RelayService, assistant = new RelayAssistant(
           input.command as ExchangeCommand,
           input.expectedVersion as number | undefined
         )
+    },
+    {
+      method: 'POST',
+      path: '/v1/relay/demo/reset',
+      operationId: 'relayDemoReset',
+      summary: 'Reset all Relay demo workspaces and exchange state to the clean seed (local mock sandbox only)',
+      tag: 'relay',
+      consequential: true,
+      handler: async ({ principal }) => relay.resetDemo(toActor(principal))
     }
   ];
 }

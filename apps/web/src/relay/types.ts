@@ -94,6 +94,7 @@ export interface WorkspaceView {
   roadmap: { requirementId: string; hoursBySprint: Record<string, number>; finishSprint: number | null }[];
   review: ReviewItem[];
   canApprove: boolean;
+  canResetDemo?: boolean;
   loans: Loan[];
   providers: { breakdown: string; jira: string };
 }

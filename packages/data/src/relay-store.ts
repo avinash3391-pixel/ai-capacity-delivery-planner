@@ -29,6 +29,8 @@ export interface RelayStore {
   /** Stores the initial network only when nothing is stored yet. */
   seed(network: Network, actor: string): Promise<RelaySnapshot>;
   save(update: RelayUpdate): Promise<RelaySnapshot>;
+  /** Optional sandbox-only reset back to a fresh seed snapshot. */
+  reset?(network: Network, actor: string): Promise<RelaySnapshot>;
 }
 
 const split = (network: Network): { exchange: ExchangeState; workspaces: Record<string, Workspace> } => {
@@ -50,6 +52,14 @@ export class MemoryRelayStore implements RelayStore {
         versions: { exchange: 1, workspaces: Object.fromEntries(Object.keys(network.workspaces).map((id) => [id, 1])) }
       };
     }
+    return structuredClone(this.snapshot);
+  }
+
+  async reset(network: Network) {
+    this.snapshot = {
+      network: structuredClone(network),
+      versions: { exchange: 1, workspaces: Object.fromEntries(Object.keys(network.workspaces).map((id) => [id, 1])) }
+    };
     return structuredClone(this.snapshot);
   }
 

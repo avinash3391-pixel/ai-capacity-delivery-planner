@@ -58,6 +58,8 @@ export interface RelayServiceOptions {
   breakdown?: BreakdownProvider;
   jira?: JiraPublisher;
   clock?: () => Date;
+  /** Enables POST /v1/relay/demo/reset in local mock/in-memory sandboxes only. Never enable in production. */
+  allowDemoReset?: boolean;
 }
 
 export type RelayCommand =
@@ -412,9 +414,32 @@ export class RelayService {
       })),
       review: Relay.review(ws, calendar, out),
       canApprove: Relay.canApprove(ws, calendar),
+      canResetDemo: Boolean(
+        this.options.allowDemoReset &&
+          this.options.store.reset &&
+          actor.roles.some((role) => MANAGER_ROLES.includes(role))
+      ),
       loans,
       providers: { breakdown: this.breakdownProvider.name, jira: this.jira.name }
     };
+  }
+
+  /** Resets all in-memory demo workspaces and exchange state to the clean seed. Refused outside sandbox mode. */
+  async resetDemo(actor: RelayActor) {
+    if (!this.options.allowDemoReset || !this.options.store.reset) {
+      throw new RelayAccessError('Demo reset is only enabled in local mock sandbox mode.');
+    }
+    if (!actor.roles.some((role) => MANAGER_ROLES.includes(role))) {
+      throw new RelayAccessError('Only a manager or admin can reset the demo workspace.');
+    }
+    await this.options.store.reset(this.options.seed(), actor.userId);
+    await this.options.audit?.append({
+      teamId: 'network',
+      actor: actor.userId,
+      action: 'relay.demo.reset',
+      details: { label: 'Demo data reset to clean baseline' }
+    });
+    return { label: 'Demo data reset to clean baseline' };
   }
 
   /** Allocation preview: the AI proposal, then the manager's overrides applied; nothing is saved. */

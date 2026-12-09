@@ -53,7 +53,8 @@ function apiFetch(): typeof fetch {
       store: platform.relay,
       calendar: relayCalendar,
       seed: createRelayNetwork,
-      audit: platform.audit
+      audit: platform.audit,
+      allowDemoReset: true
     })
   });
   return async (input, init) => {
@@ -297,6 +298,12 @@ describe('relay planner', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save working time' }));
     expect(await screen.findByText('7.5h − 25% = 5.5h', {}, { timeout: 10_000 })).toBeTruthy();
     expect(screen.getByText('Mon–Thu')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset demo data' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Reset demo data?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Confirm reset' }));
+    expect(await screen.findByText('8h − 25% = 6h', {}, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.getByText('Mon–Fri')).toBeTruthy();
     await expectAccessible(container);
   });
 

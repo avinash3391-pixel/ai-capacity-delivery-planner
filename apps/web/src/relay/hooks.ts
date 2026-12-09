@@ -122,6 +122,17 @@ export function useExchangeCommand() {
   });
 }
 
+export function useResetDemo() {
+  const api = useApi();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ label: string }>('/v1/relay/demo/reset', {}),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: ['relay'] });
+    }
+  });
+}
+
 export function useAllocationPreview(teamId: string) {
   const api = useApi();
   return useMutation({

@@ -48,6 +48,8 @@ const relay = new RelayService({
   seed: () => createRelayNetwork(relayAsOf),
   audit: platform.audit,
   breakdown: createBreakdownProvider(config),
+  allowDemoReset:
+    config.data.source === 'mock' && config.api.authMode === 'dev' && config.store.kind === 'memory',
   clock: relayClock
 });
 const { app } = buildServer({

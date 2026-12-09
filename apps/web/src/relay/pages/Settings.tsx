@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { usesEntra } from '../../api';
 import { ValueDialog } from '../dialogs';
+import { useResetDemo } from '../hooks';
 import { useRelay } from '../RelayApp';
 import type { Weekday } from '../types';
 import {
@@ -13,7 +15,9 @@ import {
   Panel,
   Pill,
   WeekdayPicker,
+  errorMessage,
   fmt,
+  useToast,
   weekdayText
 } from '../ui';
 
@@ -84,8 +88,19 @@ function WorkingTimeDialog({ onClose }: { onClose: () => void }) {
 
 export function SettingsPage() {
   const { view } = useRelay();
-  const [editing, setEditing] = useState<'reserve' | 'time'>();
+  const resetDemo = useResetDemo();
+  const toast = useToast();
+  const [editing, setEditing] = useState<'reserve' | 'time' | 'reset'>();
   const ws = view.workspace;
+  const confirmReset = async () => {
+    try {
+      const result = await resetDemo.mutateAsync();
+      toast(result.label);
+      setEditing(undefined);
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    }
+  };
   const team = view.teamCalendar;
   const locationName = view.calendar.locations.find((entry) => entry.id === team.location)?.name ?? team.location;
   const ai = view.providers.breakdown.startsWith('ai:');
@@ -196,6 +211,17 @@ export function SettingsPage() {
                 {view.canManage ? 'Manager · can change the plan' : 'Read-only'}
               </Pill>
             </div>
+            {!usesEntra && view.canResetDemo && (
+              <div className="setting-row">
+                <div>
+                  <strong>Sandbox demo data</strong>
+                  <p className="section-note">Restore all teams, leave, drafts and loans to the clean demo baseline.</p>
+                </div>
+                <Btn kind="danger" icon="refresh" onClick={() => setEditing('reset')}>
+                  Reset demo data
+                </Btn>
+              </div>
+            )}
           </div>
         </Panel>
       </div>
@@ -230,6 +256,25 @@ export function SettingsPage() {
         />
       )}
       {editing === 'time' && <WorkingTimeDialog onClose={() => setEditing(undefined)} />}
+      {editing === 'reset' && (
+        <Dialog
+          title="Reset demo data?"
+          onClose={() => setEditing(undefined)}
+          footer={
+            <>
+              <Btn onClick={() => setEditing(undefined)}>Cancel</Btn>
+              <Btn kind="danger" icon="refresh" disabled={resetDemo.isPending} onClick={() => void confirmReset()}>
+                {resetDemo.isPending ? 'Resetting…' : 'Confirm reset'}
+              </Btn>
+            </>
+          }
+        >
+          <p className="small muted">
+            This restores all five teams to the initial sandbox baseline: generated drafts, applied leave, approvals,
+            published mock Jira items, and active capacity-exchange loans will be cleared.
+          </p>
+        </Dialog>
+      )}
     </>
   );
 }

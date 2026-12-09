@@ -79,7 +79,7 @@ Not included yet: adjusting estimates from historical productivity.
 
 For the full 25-minute board presenter script with narration, reset steps, and expected values, see [demo-script.md](demo-script.md#board-demonstration-runbook-25-minutes-relay--all-7-capabilities).
 
-Start the API (`LLM_ENABLED=false`, `DATA_SOURCE=mock`, `DATA_STORE=memory`) and web app, open `http://localhost:5173/`. To reset between runs, restart the API; to undo only leave, remove it in **My team → People & availability**.
+Start the API (`LLM_ENABLED=false`, `DATA_SOURCE=mock`, `DATA_STORE=memory`) and web app, open `http://localhost:5173/`. To reset between runs, click **Settings → Reset demo data → Confirm reset** (or restart the API); to undo only leave, remove it in **My team → People & availability**.
 
 1. **Program overview** (Acting as **Program manager**) — 5 teams, 29 engineers, 1371h capacity, 875h scheduled, read-only drill-down.
 2. **Overview & Sprint progress** (Acting as **Alex Morgan · Phoenix manager**) — 288h remaining capacity, 120h scheduled, **Feasible**, Jira snapshot and carry-over.

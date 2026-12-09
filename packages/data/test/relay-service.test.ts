@@ -152,6 +152,31 @@ describe('relay service', () => {
     ).rejects.toBeInstanceOf(RelayAccessError);
   });
 
+  it('resets sandbox demo data only when allowDemoReset is enabled for a manager', async () => {
+    const locked = service();
+    await expect(locked.resetDemo(manager('phoenix'))).rejects.toBeInstanceOf(RelayAccessError);
+
+    const sandbox = new RelayService({
+      store: new MemoryRelayStore(),
+      calendar: relayCalendar,
+      seed: createRelayNetwork,
+      audit: new MemoryAuditLog(),
+      clock: () => new Date('2026-12-09T10:00:00Z'),
+      allowDemoReset: true
+    });
+    await expect(sandbox.resetDemo(viewer)).rejects.toBeInstanceOf(RelayAccessError);
+    await expect(sandbox.resetDemo(program)).rejects.toBeInstanceOf(RelayAccessError);
+
+    await sandbox.execute(manager('phoenix'), 'phoenix', { kind: 'set-goal', goal: 'Modified during demo' });
+    expect((await sandbox.workspaceView(manager('phoenix'), 'phoenix')).workspace.goal).toBe('Modified during demo');
+
+    const result = await sandbox.resetDemo(manager('phoenix'));
+    expect(result.label).toContain('reset');
+    expect((await sandbox.workspaceView(manager('phoenix'), 'phoenix')).workspace.goal).toContain(
+      'Deliver API validation'
+    );
+  });
+
   it('rejects closed, active or logged Jira work in a sprint that has not started', async () => {
     const relay = service();
     await expect(
