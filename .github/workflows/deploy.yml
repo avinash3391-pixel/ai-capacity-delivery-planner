@@ -39,7 +39,7 @@ jobs:
       PLANNER_APP_SETTINGS_B64: ${{ vars.PLANNER_APP_SETTINGS_B64 }}
       PLANNER_SECRET_SETTINGS_B64: ${{ secrets.PLANNER_SECRET_SETTINGS_B64 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
 
