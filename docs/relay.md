@@ -51,6 +51,8 @@ The seed has illustrative calendars for India (Phoenix, Orion, Atlas), the Unite
 
 **Planning date.** Capacity is counted from the planning date. It follows the calendar: once today passes the stored date, every team plans from today, so days that have gone stop counting as available. Remaining story effort only changes when Jira reports progress.
 
+For repeatable local demonstrations, set `DEMO_AS_OF_DATE=2026-12-10` with `DATA_SOURCE=mock`, `DATA_STORE=memory` and a non-production environment, then restart the planning API. The existing date-relative fixture and calendar are initialized at that date and the Relay clock stays fixed. No fixture definitions or scheduling rules are changed. Leave the setting unset for normal system-clock behavior. The 9 Dec runbook values are reference-snapshot assertions; rehearse the shifted dates and capacity before presenting. The equivalent five-working-day Priya leave example for 10 Dec is 10–16 Dec.
+
 **Loans.** A loan at 50% or 100% takes that share of the lent engineer's own productive day on each date. On the lender's leave, holidays or days off, nothing is transferred that day. The hours the lender loses equal the hours the borrower gains, so total network capacity never changes. Before a match, a request's hours are estimated from the requesting team's working days and standard productive day.
 
 Not included yet: adjusting estimates from historical productivity.

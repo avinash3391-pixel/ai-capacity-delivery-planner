@@ -25,6 +25,7 @@ export const environmentSchema = z
 
     DATA_SOURCE: lowerEnum(['mock', 'real', 'hybrid']).default('mock'),
     MOCK_SCENARIO: text.default('baseline'),
+    DEMO_AS_OF_DATE: z.string().trim().pipe(z.iso.date()).optional(),
     DATA_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().default(300),
 
     PLANNING_TEAM_ID: text.optional(),
@@ -142,6 +143,17 @@ export const environmentSchema = z
         }
       }
     };
+
+    if (
+      env.DEMO_AS_OF_DATE &&
+      (env.DATA_SOURCE !== 'mock' || env.DATA_STORE !== 'memory' || env.NODE_ENV === 'production')
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['DEMO_AS_OF_DATE'],
+        message: 'DEMO_AS_OF_DATE requires mock data, an in-memory store and a non-production environment.'
+      });
+    }
 
     if (env.DATA_SOURCE === 'real') {
       requireKeys(
@@ -286,6 +298,8 @@ export interface AppConfig {
   teamsSkipAuth: boolean;
   logLevel: EnvironmentSettings['LOG_LEVEL'];
   data: { source: 'mock' | 'real' | 'hybrid'; mockScenario: string; cacheTtlSeconds: number };
+  /** Optional fixed Relay snapshot for local, in-memory mock demos only. */
+  demoAsOfDate?: string;
   planning: { teamId?: string; teamName?: string; epicId?: string; window?: PlanningWindowConfig };
   http: { userAgent: string; timeoutMs: number };
   jira?: JiraConfig;
@@ -380,6 +394,7 @@ function toAppConfig(env: EnvironmentSettings): AppConfig {
     teamsSkipAuth: env.TEAMS_SKIP_AUTH,
     logLevel: env.LOG_LEVEL,
     data: { source: env.DATA_SOURCE, mockScenario: env.MOCK_SCENARIO, cacheTtlSeconds: env.DATA_CACHE_TTL_SECONDS },
+    demoAsOfDate: env.DEMO_AS_OF_DATE,
     planning: {
       teamId: env.PLANNING_TEAM_ID,
       teamName: env.PLANNING_TEAM_NAME,

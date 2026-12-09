@@ -37,6 +37,23 @@ describe('loadConfig', () => {
     expect(config.data.mockScenario).toBe('baseline');
   });
 
+  it('accepts an optional fixed mock demo date and validates the calendar date', () => {
+    expect(loadConfig({}).demoAsOfDate).toBeUndefined();
+    expect(loadConfig({ DEMO_AS_OF_DATE: ' 2026-12-10 ' }).demoAsOfDate).toBe('2026-12-10');
+    expect(() => loadConfig({ DEMO_AS_OF_DATE: '2026-02-30' })).toThrow('DEMO_AS_OF_DATE');
+    expect(() => loadConfig({ DEMO_AS_OF_DATE: '10/12/2026' })).toThrow('DEMO_AS_OF_DATE');
+  });
+
+  it('restricts fixed demo dates to non-production, in-memory mock mode', () => {
+    const date = { DEMO_AS_OF_DATE: '2026-12-10' };
+    expect(() => loadConfig({ ...realModeEnvironment, ...date })).toThrow('DEMO_AS_OF_DATE');
+    expect(() => loadConfig({ ...date, DATA_SOURCE: 'hybrid' })).toThrow('DEMO_AS_OF_DATE');
+    expect(() => loadConfig({ ...date, DATA_STORE: 'postgres', DATABASE_URL: 'postgres://localhost/demo' })).toThrow(
+      'DEMO_AS_OF_DATE'
+    );
+    expect(() => loadConfig({ ...date, NODE_ENV: 'production' })).toThrow('DEMO_AS_OF_DATE');
+  });
+
   it('lists every missing setting required for real data mode', () => {
     let error: unknown;
     try {

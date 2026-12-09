@@ -4,6 +4,8 @@ TEAMS_SKIP_AUTH=true
 
 # Use "mock" for the local demo, "real" for Jira + Workday, or "hybrid" for live Jira with mock capacity/team fallback.
 DATA_SOURCE=mock
+# Optional fixed Relay snapshot (YYYY-MM-DD); local mock + memory only. Leave blank for the system date.
+# DEMO_AS_OF_DATE=2026-12-10
 # Mock scenarios: "baseline" preserves the recorded demo; "enriched" adds richer portfolio and staffing data.
 MOCK_SCENARIO=baseline
 DATA_CACHE_TTL_SECONDS=300
